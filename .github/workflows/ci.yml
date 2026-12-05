@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend-and-ml:
+    name: Backend & Full ML Tests, Lint, Dependency & Vulnerability Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install locked API dependencies + CPU ML test stack + pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/api/requirements.lock.txt
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r ml/requirements.txt
+          pip install pip-audit
+          pip check
+          pip-audit -r apps/api/requirements.lock.txt --progress-spinner off
+
+      - name: Run Ruff lint
+        run: ruff check apps/api ml
+
+      - name: Run FastAPI backend and full ML test suites
+        run: pytest apps/api/tests ml/tests -v
+
+  migrations:
+    name: Alembic Migrations (SQLite & PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_DB: fracture_rehab_ci
+          POSTGRES_USER: wristrehab
+          POSTGRES_PASSWORD: ci_ephemeral_pg_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U wristrehab -d fracture_rehab_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install locked API dependencies
+        run: pip install -r apps/api/requirements.lock.txt
+
+      - name: Verify Alembic migrations on SQLite
+        working-directory: apps/api
+        env:
+          DATABASE_URL: sqlite:///./ci_sqlite_migration.db
+        run: |
+          alembic upgrade head
+          alembic current
+
+      - name: Verify Alembic migrations on PostgreSQL
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql+psycopg://wristrehab:ci_ephemeral_pg_password@127.0.0.1:5432/fracture_rehab_ci
+        run: |
+          alembic upgrade head
+          alembic current
+
+  frontend:
+    name: Frontend MediaPipe Setup, Tests, Typecheck, Lint, Build & Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install frontend dependencies and MediaPipe tracking assets
+        run: |
+          npm ci
+          npm run setup:mediapipe
+
+      - name: Run dependency vulnerability audit (high/critical)
+        run: npm audit --audit-level=high
+
+      - name: Run Vitest unit & UI tests
+        run: npm run test
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run ESLint and Prettier check
+        run: |
+          npm run lint
+          npm run format:check
+
+      - name: Build production bundle
+        env:
+          VITE_API_BASE_URL: ""
+        run: npm run build
+
+  containers:
+    name: Docker Compose Config & Clean-Checkout Container Builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify .env.compose.example is tracked and no .env secrets exist
+        run: |
+          git ls-files --error-unmatch .env.compose.example .env.example
+          if git ls-files .env | grep -q '.'; then echo "Secret .env tracked!"; exit 1; fi
+
+      - name: Validate Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci_ephemeral_pg_password
+        run: docker compose config -q
+
+      - name: Build API/Worker image
+        run: docker build -f infra/docker/api.Dockerfile -t wrist-rehab-api:ci .
+
+      - name: Build Web/Nginx reverse-proxy image (includes reproducible MediaPipe assets)
+        run: docker build -f infra/docker/web.Dockerfile -t wrist-rehab-web:ci .

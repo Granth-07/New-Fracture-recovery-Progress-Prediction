@@ -1,0 +1,23 @@
+{
+  "model_id": "orthofrac_resnet18",
+  "model_version": "0.1.0",
+  "architecture": "resnet18_imagenet_transfer",
+  "task_name": "exploratory_multi_bone_fracture_category_classification",
+  "dataset_version": "orthofrac_xr_v1",
+  "split_manifest_path": "ml/data/splits/orthofrac_xr_exploratory_splits.json",
+  "dataset_root": "ml/data/raw/orthofrac_xr/OrthoFrac-XR",
+  "preprocessing_version": "xray_rgb_pad_resize_224_v1",
+  "input_size": 224,
+  "class_names": [
+    "distal_fracture",
+    "non_fracture",
+    "post_fracture",
+    "proximal_fracture"
+  ],
+  "seed": 42,
+  "epochs": 14,
+  "batch_size": 32,
+  "learning_rate": 0.0003,
+  "weight_decay": 0.0001,
+  "candidate_abstention_thresholds": [0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70]
+}

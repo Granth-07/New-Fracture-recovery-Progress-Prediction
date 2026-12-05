@@ -1,0 +1,822 @@
+{
+  "generated_at_utc": "2026-12-04T07:53:50.336121+00:00",
+  "dataset_name": "OrthoFrac-XR",
+  "image_audit": {
+    "total_images": 1493,
+    "decoding_failure_count": 0,
+    "decoding_failures": [],
+    "folder_counts": {
+      "distal_fracture": 314,
+      "non_fracture": 576,
+      "post_fracture": 349,
+      "proximal_fracture": 254
+    },
+    "extension_counts": {
+      ".jpeg": 21,
+      ".jpg": 1472
+    },
+    "color_mode_counts": {
+      "RGB": 1493
+    },
+    "exif_present_image_count": 44,
+    "width_px_summary": {
+      "count": 1493,
+      "min": 100.0,
+      "max": 4232.0,
+      "mean": 1642.2827,
+      "median": 1578.0
+    },
+    "height_px_summary": {
+      "count": 1493,
+      "min": 100.0,
+      "max": 7873.0,
+      "mean": 2099.9886,
+      "median": 2157.0
+    },
+    "non_image_files": [
+      "OrthoFrac-XR/Bone_metadata.csv",
+      "Supporting Documents/Consent Form.pdf",
+      "Supporting Documents/Data Validation Certificate.pdf",
+      "Supporting Documents/DUA/ASSTAR Hospiatl -DUA.pdf",
+      "Supporting Documents/DUA/Health and Hope - DUA.pdf",
+      "Supporting Documents/DUA/IBN SINA HOSPITAL  - DUA.pdf",
+      "Supporting Documents/DUA/MUHC -DUA.pdf",
+      "Supporting Documents/IRB_REC-FSIT-2025_No_12639.pdf"
+    ]
+  },
+  "metadata_audit": {
+    "csv_row_count": 1493,
+    "columns": [
+      "id",
+      "age",
+      "gender",
+      "bone_type",
+      "left_right",
+      "bone_width",
+      "fracture_gap",
+      "gap_visibility",
+      "fracture_type",
+      "primary_observation"
+    ],
+    "missing_values_by_column": {
+      "id": 0,
+      "age": 0,
+      "gender": 0,
+      "bone_type": 0,
+      "left_right": 0,
+      "bone_width": 0,
+      "fracture_gap": 0,
+      "gap_visibility": 0,
+      "fracture_type": 0,
+      "primary_observation": 1
+    },
+    "duplicate_csv_ids": {},
+    "categorical_distributions": {
+      "gender": {
+        "male": 1005,
+        "female": 488
+      },
+      "bone_type": {
+        "elbow": 337,
+        "femur": 262,
+        "tibia": 237,
+        "ulna": 120,
+        "radius": 114,
+        "humerus": 104,
+        "hip join": 90,
+        "knee": 86,
+        "carpal": 54,
+        "shoulder": 45,
+        "fibula": 18,
+        "metacarpal": 15,
+        "calcaneus": 5,
+        "foot": 2,
+        "finger": 2,
+        "tarsal": 1,
+        "metatarsal": 1
+      },
+      "left_right": {
+        "right": 837,
+        "left": 656
+      },
+      "gap_visibility": {
+        "no": 1134,
+        "slight": 223,
+        "yes": 136
+      },
+      "fracture_type": {
+        "non_fracture": 576,
+        "post_fracture": 349,
+        "distal": 314,
+        "proximal": 254
+      }
+    },
+    "numeric_summaries": {
+      "age": {
+        "count": 1491,
+        "min": 1.0,
+        "max": 86.0,
+        "mean": 17.4363,
+        "median": 11.0
+      },
+      "bone_width": {
+        "count": 1493,
+        "min": 3.12,
+        "max": 152.33,
+        "mean": 43.4968,
+        "median": 38.39
+      },
+      "fracture_gap": {
+        "count": 1493,
+        "min": 0.0,
+        "max": 133.52,
+        "mean": 1.4853,
+        "median": 0.0
+      }
+    },
+    "numeric_parse_errors": {
+      "age": 2,
+      "bone_width": 0,
+      "fracture_gap": 0
+    },
+    "unit_ambiguity_note": "Bone_metadata.csv provides numeric bone_width and fracture_gap columns without explicit unit headers or pixel-to-millimeter calibration metadata.",
+    "primary_observation_counts": {
+      "looks normal": 576,
+      "callus present": 277,
+      "end of humerus": 148,
+      "begin of humerus": 72,
+      "begin of femur": 71,
+      "mal union": 52,
+      "end of radius": 45,
+      "begin of tibia": 39,
+      "near end of tibia": 37,
+      "broken both begin of radius and ulna": 27,
+      "broken both end of radius and ulna": 26,
+      "begin of ulna": 25,
+      "end of ulna": 22,
+      "end of femur": 21,
+      "poor alignment": 20,
+      "begin of radius": 9,
+      "end of tibia": 5,
+      "broken both begin of tibia and fibula": 5,
+      "end of fibula": 4,
+      "begin of fibula": 4,
+      "broken both end of tibia and fibula": 3,
+      "end of tabia": 2,
+      "begin of metacarpal": 2,
+      "<MISSING>": 1
+    }
+  },
+  "matching_audit": {
+    "matched_images_count": 1493,
+    "unmatched_image_count": 0,
+    "unmatched_images": [],
+    "unmatched_csv_row_count": 0,
+    "unmatched_csv_ids": [],
+    "duplicate_image_stem_count": 0,
+    "duplicate_image_stems": {},
+    "folder_vs_csv_fracture_type_mismatches": []
+  },
+  "distributions": {
+    "bone_type_by_folder_class": {
+      "calcaneus": {
+        "distal_fracture": 1,
+        "non_fracture": 4
+      },
+      "carpal": {
+        "distal_fracture": 13,
+        "non_fracture": 40,
+        "post_fracture": 1
+      },
+      "elbow": {
+        "distal_fracture": 135,
+        "non_fracture": 115,
+        "post_fracture": 87
+      },
+      "femur": {
+        "distal_fracture": 12,
+        "non_fracture": 143,
+        "post_fracture": 55,
+        "proximal_fracture": 52
+      },
+      "fibula": {
+        "distal_fracture": 3,
+        "non_fracture": 4,
+        "post_fracture": 7,
+        "proximal_fracture": 4
+      },
+      "finger": {
+        "distal_fracture": 1,
+        "post_fracture": 1
+      },
+      "foot": {
+        "distal_fracture": 2
+      },
+      "hip join": {
+        "non_fracture": 50,
+        "post_fracture": 21,
+        "proximal_fracture": 19
+      },
+      "humerus": {
+        "distal_fracture": 16,
+        "non_fracture": 16,
+        "post_fracture": 11,
+        "proximal_fracture": 61
+      },
+      "knee": {
+        "distal_fracture": 10,
+        "non_fracture": 53,
+        "post_fracture": 23
+      },
+      "metacarpal": {
+        "non_fracture": 10,
+        "post_fracture": 3,
+        "proximal_fracture": 2
+      },
+      "metatarsal": {
+        "non_fracture": 1
+      },
+      "radius": {
+        "distal_fracture": 45,
+        "non_fracture": 25,
+        "post_fracture": 21,
+        "proximal_fracture": 23
+      },
+      "shoulder": {
+        "non_fracture": 28,
+        "post_fracture": 7,
+        "proximal_fracture": 10
+      },
+      "tarsal": {
+        "distal_fracture": 1
+      },
+      "tibia": {
+        "distal_fracture": 44,
+        "non_fracture": 62,
+        "post_fracture": 87,
+        "proximal_fracture": 44
+      },
+      "ulna": {
+        "distal_fracture": 31,
+        "non_fracture": 25,
+        "post_fracture": 25,
+        "proximal_fracture": 39
+      }
+    },
+    "primary_observation_by_folder_class": {
+      "distal_fracture": {
+        "end of humerus": 148,
+        "end of radius": 45,
+        "near end of tibia": 37,
+        "broken both end of radius and ulna": 26,
+        "end of ulna": 22,
+        "end of femur": 21,
+        "end of tibia": 5,
+        "end of fibula": 4,
+        "broken both end of tibia and fibula": 3,
+        "end of tabia": 2,
+        "<MISSING>": 1
+      },
+      "non_fracture": {
+        "looks normal": 576
+      },
+      "post_fracture": {
+        "callus present": 277,
+        "mal union": 52,
+        "poor alignment": 20
+      },
+      "proximal_fracture": {
+        "begin of humerus": 72,
+        "begin of femur": 71,
+        "begin of tibia": 39,
+        "broken both begin of radius and ulna": 27,
+        "begin of ulna": 25,
+        "begin of radius": 9,
+        "broken both begin of tibia and fibula": 5,
+        "begin of fibula": 4,
+        "begin of metacarpal": 2
+      }
+    },
+    "radius_observations_by_folder": {
+      "distal_fracture": {
+        "end of radius": 28,
+        "broken both end of radius and ulna": 17
+      },
+      "non_fracture": {
+        "looks normal": 25
+      },
+      "post_fracture": {
+        "mal union": 2,
+        "callus present": 17,
+        "poor alignment": 2
+      },
+      "proximal_fracture": {
+        "begin of radius": 9,
+        "broken both begin of radius and ulna": 14
+      }
+    },
+    "ulna_observations_by_folder": {
+      "distal_fracture": {
+        "end of ulna": 21,
+        "end of radius": 1,
+        "broken both end of radius and ulna": 9
+      },
+      "non_fracture": {
+        "looks normal": 25
+      },
+      "post_fracture": {
+        "callus present": 22,
+        "poor alignment": 2,
+        "mal union": 1
+      },
+      "proximal_fracture": {
+        "broken both begin of radius and ulna": 13,
+        "begin of ulna": 25,
+        "begin of humerus": 1
+      }
+    }
+  },
+  "duplicate_and_conflict_audit": {
+    "exact_sha256_duplicates": {
+      "duplicate_group_count": 2,
+      "images_in_duplicate_groups": 4,
+      "conflicting_folder_label_groups": [],
+      "conflicting_bone_type_groups": [],
+      "conflicting_side_groups": [
+        {
+          "hash": "5b8875782ef08a4027214287ff481dc3d4c9c45cc9c1bfe8823f86928b743fde",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "distal_120",
+            "distal_170"
+          ]
+        },
+        {
+          "hash": "a504f43fc33a0dec73812553ce7f5bd528db312ef9af9ec6dd8b681354674484",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "post_fracture_161",
+            "post_fracture_221"
+          ]
+        }
+      ],
+      "sample_groups": [
+        {
+          "hash": "5b8875782ef08a4027214287ff481dc3d4c9c45cc9c1bfe8823f86928b743fde",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_120.jpg",
+            "distal_fracture/distal_170.jpg"
+          ],
+          "folders": [
+            "distal_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "a504f43fc33a0dec73812553ce7f5bd528db312ef9af9ec6dd8b681354674484",
+          "count": 2,
+          "rel_paths": [
+            "post_fracture/post_fracture_161.jpg",
+            "post_fracture/post_fracture_221.jpg"
+          ],
+          "folders": [
+            "post_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        }
+      ]
+    },
+    "verified_near_duplicates_l1_le_2": {
+      "duplicate_group_count": 27,
+      "images_in_duplicate_groups": 54,
+      "conflicting_folder_label_groups": [
+        {
+          "hash": "distal_fracture/distal_115.jpg",
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "distal_115",
+            "post_fracture_214"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_116.jpg",
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "distal_116",
+            "post_fracture_218"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_168.jpg",
+          "folders": [
+            "distal_fracture",
+            "proximal_fracture"
+          ],
+          "ids": [
+            "distal_168",
+            "proximal_28"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_169.jpg",
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "distal_169",
+            "post_fracture_162"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_194.jpg",
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "distal_194",
+            "post_fracture_209"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_95.jpg",
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "distal_95",
+            "post_fracture_204"
+          ]
+        },
+        {
+          "hash": "non_fracture/non_fracture_307.jpg",
+          "folders": [
+            "non_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "non_fracture_307",
+            "post_fracture_242"
+          ]
+        },
+        {
+          "hash": "non_fracture/non_fracture_510.jpg",
+          "folders": [
+            "non_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "non_fracture_510",
+            "post_fracture_224"
+          ]
+        },
+        {
+          "hash": "non_fracture/non_fracture_518.jpg",
+          "folders": [
+            "non_fracture",
+            "post_fracture"
+          ],
+          "ids": [
+            "non_fracture_518",
+            "post_fracture_225"
+          ]
+        },
+        {
+          "hash": "post_fracture/post_fracture_190.jpg",
+          "folders": [
+            "post_fracture",
+            "proximal_fracture"
+          ],
+          "ids": [
+            "post_fracture_190",
+            "proximal_89"
+          ]
+        }
+      ],
+      "conflicting_bone_type_groups": [
+        {
+          "hash": "distal_fracture/distal_115.jpg",
+          "bones": [
+            "fibula",
+            "tibia"
+          ],
+          "ids": [
+            "distal_115",
+            "post_fracture_214"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_168.jpg",
+          "bones": [
+            "humerus",
+            "ulna"
+          ],
+          "ids": [
+            "distal_168",
+            "proximal_28"
+          ]
+        },
+        {
+          "hash": "non_fracture/non_fracture_167.jpg",
+          "bones": [
+            "femur",
+            "tibia"
+          ],
+          "ids": [
+            "non_fracture_167",
+            "non_fracture_172"
+          ]
+        }
+      ],
+      "conflicting_side_groups": [
+        {
+          "hash": "distal_fracture/distal_115.jpg",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "distal_115",
+            "post_fracture_214"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_168.jpg",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "distal_168",
+            "proximal_28"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_169.jpg",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "distal_169",
+            "post_fracture_162"
+          ]
+        },
+        {
+          "hash": "post_fracture/post_fracture_163.jpg",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "post_fracture_163",
+            "post_fracture_220"
+          ]
+        },
+        {
+          "hash": "proximal_fracture/proximal_51.jpg",
+          "sides": [
+            "left",
+            "right"
+          ],
+          "ids": [
+            "proximal_51",
+            "proximal_55"
+          ]
+        }
+      ],
+      "sample_groups": [
+        {
+          "hash": "distal_fracture/distal_1.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_1.jpg",
+            "distal_fracture/distal_58.jpg"
+          ],
+          "folders": [
+            "distal_fracture"
+          ],
+          "bones": [
+            "tibia"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_111.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_111.jpg",
+            "distal_fracture/distal_164.jpg"
+          ],
+          "folders": [
+            "distal_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_112.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_112.jpg",
+            "distal_fracture/distal_165.jpg"
+          ],
+          "folders": [
+            "distal_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_115.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_115.jpg",
+            "post_fracture/post_fracture_214.jpg"
+          ],
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "bones": [
+            "fibula",
+            "tibia"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_116.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_116.jpg",
+            "post_fracture/post_fracture_218.jpg"
+          ],
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_168.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_168.jpg",
+            "proximal_fracture/proximal_28.jpg"
+          ],
+          "folders": [
+            "distal_fracture",
+            "proximal_fracture"
+          ],
+          "bones": [
+            "humerus",
+            "ulna"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_169.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_169.jpg",
+            "post_fracture/post_fracture_162.jpg"
+          ],
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_194.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_194.jpg",
+            "post_fracture/post_fracture_209.jpg"
+          ],
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_74.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_74.jpg",
+            "distal_fracture/distal_89.jpg"
+          ],
+          "folders": [
+            "distal_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        },
+        {
+          "hash": "distal_fracture/distal_95.jpg",
+          "count": 2,
+          "rel_paths": [
+            "distal_fracture/distal_95.jpg",
+            "post_fracture/post_fracture_204.jpg"
+          ],
+          "folders": [
+            "distal_fracture",
+            "post_fracture"
+          ],
+          "bones": [
+            "elbow"
+          ]
+        }
+      ]
+    }
+  },
+  "patient_longitudinal_and_localization_audit": {
+    "patient_identifier_columns_present": false,
+    "patient_count_from_validation_certificate": "approximately 1,300 individual patients across 1,493 images",
+    "subject_independent_split_possible": false,
+    "dates_or_follow_up_labels_present": false,
+    "post_fracture_meaning_note": "post_fracture rows contain single-timepoint observations ('callus present', 'mal union', 'poor alignment') without patient linkage or follow-up dates, so post_fracture cannot be treated as a longitudinal healing stage.",
+    "bounding_boxes_or_masks_present": false,
+    "radiographic_view_labels_present": false
+  },
+  "wrist_isolation_feasibility": {
+    "total_dataset_images": 1493,
+    "carpal_count": 54,
+    "radius_total": 114,
+    "radius_explicit_distal": 45,
+    "radius_explicit_proximal": 23,
+    "radius_ambiguous_region_non_or_post_fracture": 46,
+    "ulna_total": 120,
+    "ulna_explicit_distal": 31,
+    "ulna_explicit_proximal": 39,
+    "ulna_ambiguous_region_non_or_post_fracture": 50,
+    "can_reliably_isolate_wrist_only_subset": false,
+    "reason": "17 skeletal bone_type categories exist; radius and ulna span both proximal (elbow) and distal (wrist) regions, and non_fracture/post_fracture rows lack proximal vs distal or radiographic-view metadata."
+  },
+  "task_feasibility": {
+    "anatomical_region": "partially_supported_for_coarse_bone_type_only_not_wrist_region",
+    "image_view": "unavailable",
+    "fracture_classification": "partially_supported_exploratory_only_multi_body_region_and_no_patient_ids",
+    "fracture_localization": "unavailable"
+  },
+  "exploratory_split_summary": {
+    "dataset": "OrthoFrac-XR",
+    "split_type": "duplicate_grouped_exploratory_only",
+    "subject_independent": false,
+    "seed": 42,
+    "ratios": {
+      "train": 0.7,
+      "val": 0.15,
+      "test": 0.15
+    },
+    "total_images": 1493,
+    "total_duplicate_clusters": 1464,
+    "evaluation_limitation": "Bone_metadata.csv contains no patient/subject identifier, whereas the Data Validation Certificate reports ~1,300 individual patients across 1,493 images. Duplicates are kept together in the same split, but distinct views from the same patient cannot be linked and patient-independent evaluation cannot be established.",
+    "counts_by_split": {
+      "train": {
+        "distal_fracture": 219,
+        "post_fracture": 244,
+        "proximal_fracture": 179,
+        "non_fracture": 401
+      },
+      "val": {
+        "distal_fracture": 47,
+        "post_fracture": 54,
+        "non_fracture": 86,
+        "proximal_fracture": 38
+      },
+      "test": {
+        "distal_fracture": 48,
+        "non_fracture": 89,
+        "post_fracture": 51,
+        "proximal_fracture": 37
+      }
+    }
+  }
+}

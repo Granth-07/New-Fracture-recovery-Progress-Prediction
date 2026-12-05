@@ -1,0 +1,44 @@
+# VCS and editor state
+.git/
+.gitignore
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local Python/Node environments and caches
+.venv/
+**/node_modules/
+**/.pytest_cache/
+**/.ruff_cache/
+**/__pycache__/
+*.py[cod]
+apps/web/dist/
+apps/web/coverage/
+
+# Environment secrets and local SQLite/storage/work files
+.env
+.env.*
+!.env.example
+!.env.compose.example
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+private_storage/
+apps/api/private_storage/
+apps/api/data/
+apps/api/storage/
+apps/api/uploads/
+work/
+*.log
+
+# Private ML datasets and large training raw/checkpoints
+ml/data/raw/
+ml/data/annotations/
+ml/data/landmarks/
+ml/artifacts/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.zip

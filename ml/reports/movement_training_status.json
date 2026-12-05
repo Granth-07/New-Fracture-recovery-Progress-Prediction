@@ -1,0 +1,11 @@
+{
+  "status": "blocked",
+  "timestamp_utc": "2026-12-04T12:30:26.847284+00:00",
+  "manifest_path": "ml\\data\\raw\\movement\\manifest.csv",
+  "reason": "Movement dataset manifest not found at 'ml\\data\\raw\\movement\\manifest.csv'. Static X-ray images (OrthoFrac-XR) cannot train movement sequence models. Training was skipped honestly with zero fabricated checkpoints or metrics.",
+  "checkpoints_created": [],
+  "outcome_forecasting": {
+    "status": "unavailable",
+    "reason": "Longitudinal clinical wrist-fracture cohort follow-up labels and defined prediction horizon are not yet available."
+  }
+}

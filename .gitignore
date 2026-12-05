@@ -1,0 +1,50 @@
+# Environments and secrets
+.env
+.env.*
+!.env.example
+!.env.compose.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Frontend
+node_modules/
+apps/web/dist/
+apps/web/coverage/
+apps/web/public/mediapipe/
+*.task
+
+# Local databases and private runtime storage
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+apps/api/data/
+apps/api/storage/
+apps/api/private_storage/
+apps/api/uploads/
+work/
+
+# ML raw data, private patient files, caches, and large model artifacts
+ml/data/raw/
+ml/data/annotations/
+ml/data/landmarks/
+ml/artifacts/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.zip
+
+# IDE and OS
+.DS_Store
+Thumbs.db
+.vscode/
+*.log

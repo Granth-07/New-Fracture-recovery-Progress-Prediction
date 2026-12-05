@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Clinician Wrist X-Ray Fracture Localization Annotation Bundle",
+  "type": "object",
+  "required": ["schema_version", "annotations"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "notes": { "type": "string" },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "annotation_id",
+          "image_id",
+          "image_sha256",
+          "image_width_px",
+          "image_height_px",
+          "coordinate_convention",
+          "provenance",
+          "labels",
+          "regions"
+        ],
+        "properties": {
+          "annotation_id": { "type": "string", "minLength": 1 },
+          "image_id": { "type": "string", "minLength": 1 },
+          "image_sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+          "image_width_px": { "type": "integer", "minimum": 1 },
+          "image_height_px": { "type": "integer", "minimum": 1 },
+          "coordinate_convention": { "const": "top_left_pixel_xy" },
+          "provenance": {
+            "type": "object",
+            "required": ["annotation_source", "reviewer_id", "reviewer_role", "reviewed_at_utc"],
+            "properties": {
+              "annotation_source": { "const": "clinician_reviewed" },
+              "reviewer_id": { "type": "string", "minLength": 1 },
+              "reviewer_role": { "enum": ["clinician", "radiologist", "orthopedist"] },
+              "reviewed_at_utc": { "type": "string", "format": "date-time" },
+              "institution_or_protocol": { "type": "string" }
+            }
+          },
+          "labels": {
+            "type": "object",
+            "required": ["anatomical_region", "view_projection", "anatomical_side", "fracture_status"],
+            "properties": {
+              "anatomical_region": {
+                "enum": [
+                  "distal_radius",
+                  "distal_ulna",
+                  "carpal",
+                  "wrist_unspecified",
+                  "proximal_radius",
+                  "proximal_ulna",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "view_projection": { "enum": ["pa", "ap", "lateral", "oblique", "other", "unknown"] },
+              "anatomical_side": { "enum": ["left", "right", "bilateral", "unknown"] },
+              "fracture_status": {
+                "enum": ["fracture_present", "no_fracture", "post_fracture_sequela", "uncertain"]
+              }
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["region_label"],
+              "properties": {
+                "region_label": { "type": "string", "minLength": 1 },
+                "bbox_px": {
+                  "type": "object",
+                  "required": ["x_min", "y_min", "x_max", "y_max"],
+                  "properties": {
+                    "x_min": { "type": "number", "minimum": 0 },
+                    "y_min": { "type": "number", "minimum": 0 },
+                    "x_max": { "type": "number", "minimum": 0 },
+                    "y_max": { "type": "number", "minimum": 0 }
+                  }
+                },
+                "mask_polygon_px": {
+                  "type": "array",
+                  "minItems": 3,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": { "type": "number", "minimum": 0 }
+                  }
+                },
+                "notes": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

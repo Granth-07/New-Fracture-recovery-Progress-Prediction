@@ -1,0 +1,1035 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+
+import { AppProviders, AppRoutes } from "../src/app/App";
+
+function jsonResponse(payload: unknown, status = 200, statusText = "OK"): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    statusText,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const HEALTH_OK = {
+  status: "ok",
+  service: "Wrist Fracture Rehabilitation Research API",
+  version: "0.1.0",
+  environment: "development",
+  timestamp_utc: "2026-12-04T00:00:00Z",
+  database: { status: "connected", dialect: "sqlite" },
+  capabilities: {
+    xray_analysis: "unavailable",
+    movement_analysis: "unavailable",
+    outcome_forecasting: "unavailable",
+  },
+  notice: "Research prototype only; clinical validation is not established.",
+};
+
+function setupFetchMock(options?: {
+  healthResponse?: Response | Error;
+  meResponse?: Response;
+  cases?: unknown[];
+  clinicians?: unknown[];
+  analyses?: unknown[];
+  annotations?: unknown[];
+  exercises?: unknown[];
+  plans?: unknown[];
+  todayExercises?: unknown[];
+  trend?: unknown;
+  sessions?: unknown[];
+  flags?: unknown[];
+  modelsComparison?: unknown;
+}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+
+    if (url.endsWith("/api/v1/health")) {
+      if (options?.healthResponse instanceof Error) {
+        throw options.healthResponse;
+      }
+      return options?.healthResponse ?? jsonResponse(HEALTH_OK);
+    }
+    if (url.endsWith("/api/v1/auth/me")) {
+      return options?.meResponse ?? jsonResponse({ detail: "Authentication required." }, 401);
+    }
+    if (url.endsWith("/api/v1/auth/logout")) {
+      return jsonResponse({ status: "logged_out" });
+    }
+    if (url.endsWith("/api/v1/cases")) {
+      return jsonResponse(options?.cases ?? []);
+    }
+    if (url.endsWith("/api/v1/clinicians")) {
+      return jsonResponse(options?.clinicians ?? []);
+    }
+    if (url.includes("/api/v1/scans/") && url.endsWith("/analyses")) {
+      return jsonResponse(options?.analyses ?? []);
+    }
+    if (url.includes("/api/v1/scans/") && url.endsWith("/annotations")) {
+      return jsonResponse(options?.annotations ?? []);
+    }
+    if (url.endsWith("/api/v1/exercises")) {
+      return jsonResponse(
+        options?.exercises ?? [
+          {
+            id: "ex-flex",
+            slug: "wrist_flexion_extension",
+            name: "Active Wrist Flexion & Extension",
+            anatomical_region: "wrist",
+            description: "Controlled sagittal wrist flexion and extension.",
+            instructions: "Move slowly within clinician-approved ROM.",
+            camera_positioning: "Side-on sagittal view showing forearm and hand.",
+            tracking_support_status: "supported",
+            source: "Rehab protocol reference",
+            clinical_review_status: "Clinician dosage required per case",
+          },
+          {
+            id: "ex-dev",
+            slug: "wrist_radial_ulnar_deviation",
+            name: "Wrist Radial & Ulnar Deviation",
+            anatomical_region: "wrist",
+            description: "Side-to-side wrist movement.",
+            instructions: "Only perform if prescribed.",
+            camera_positioning: "Frontal overhead placement.",
+            tracking_support_status: "unavailable",
+            source: "Rehab protocol reference",
+            clinical_review_status: "Clinician dosage required; tracking not supported yet",
+          },
+        ],
+      );
+    }
+    if (url.includes("/api/v1/cases/") && url.endsWith("/plans")) {
+      return jsonResponse(options?.plans ?? []);
+    }
+    if (url.includes("/api/v1/today-exercises")) {
+      return jsonResponse(options?.todayExercises ?? []);
+    }
+    if (url.includes("/api/v1/cases/") && url.includes("/trend")) {
+      return jsonResponse(
+        options?.trend ?? {
+          case_id: "case-1",
+          case_title: "Wrist Case",
+          exercise_id: null,
+          exercise_name: null,
+          affected_side: "unknown",
+          capture_protocol: "side_on_sagittal_v1",
+          total_completed_sessions: 0,
+          comparable_session_count: 0,
+          excluded_session_count: 0,
+          baseline_required_sessions: 3,
+          baseline_status: "insufficient_baseline_data",
+          baseline: null,
+          latest_change: null,
+          comparable_sessions: [],
+          excluded_sessions: [],
+          open_flags_count: 0,
+          clinical_notice:
+            "Measured ROM, adherence, and pain track functional rehabilitation only.",
+          outcome_forecasting_status: "unavailable",
+        },
+      );
+    }
+    if (url.includes("/api/v1/cases/") && url.endsWith("/sessions")) {
+      return jsonResponse(options?.sessions ?? []);
+    }
+    if (url.includes("/api/v1/cases/") && url.endsWith("/flags")) {
+      return jsonResponse(options?.flags ?? []);
+    }
+    if (url.endsWith("/api/v1/models/comparison")) {
+      return jsonResponse(
+        options?.modelsComparison ?? {
+          movement_pipeline_status: "blocked",
+          movement_serving_status: "unavailable",
+          movement_serving_reason: "No trained ONNX movement registry present.",
+          blocked_reason: "Movement dataset manifest not found.",
+          pipeline_version: null,
+          preprocessing_version: null,
+          evaluation_protocol: null,
+          seed: null,
+          dataset_summary: null,
+          tasks: {},
+          xray_baseline: {
+            status: "unavailable",
+            localization_status: "unavailable",
+            limitations: [],
+          },
+          outcome_forecasting: {
+            status: "unavailable",
+            reason: "Longitudinal follow-up labels missing.",
+          },
+          separation_notice:
+            "Rule-based movement, model predictions, clinician judgments, and forecasts remain separate.",
+        },
+      );
+    }
+    return jsonResponse({ detail: "Not found" }, 404, "Not Found");
+  });
+}
+
+describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
+  it("renders navigation links, auth panel, and honest API health status", async () => {
+    setupFetchMock();
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "X-rays" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Exercises" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Progress" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Models" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clinician Review" })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText("Connected (ok)")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("connected (sqlite)")).toBeInTheDocument();
+    expect(screen.getAllByText("unavailable").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByRole("button", { name: "Register Patient" })).toBeInTheDocument();
+  });
+
+  it("displays known HTTP status and error detail when health endpoint fails", async () => {
+    setupFetchMock({
+      healthResponse: jsonResponse(
+        { detail: "Database check timed out" },
+        503,
+        "Service Unavailable",
+      ),
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("HTTP 503");
+    expect(alert).toHaveTextContent("Database check timed out");
+  });
+
+  it("displays clear network error when API server is unreachable", async () => {
+    setupFetchMock({
+      healthResponse: new TypeError("Failed to fetch"),
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Unable to reach API");
+    expect(alert).toHaveTextContent("/api/v1/health");
+  });
+
+  it("shows patient cases with unknown defaults, clears UI on logout, and blocks clinician actions", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "p-1",
+          email: "patient@example.com",
+          full_name: "Patient One",
+          role: "patient",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-123",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      cases: [
+        {
+          id: "case-1",
+          patient_id: "p-1",
+          patient_name: "Patient One",
+          title: "Right Wrist Injury",
+          affected_side: "unknown",
+          injury_date: null,
+          patient_reported_context: null,
+          clinician_confirmed_diagnosis: null,
+          treatment_immobilization: null,
+          restrictions: null,
+          diagnosis_confirmed_by_id: null,
+          diagnosis_confirmed_at: null,
+          assigned_clinician: null,
+          scans: [],
+          created_at: "2026-12-04T00:00:00Z",
+          updated_at: "2026-12-04T00:00:00Z",
+        },
+      ],
+    });
+    const user = userEvent.setup();
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/xrays"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Right Wrist Injury")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Unknown (pending clinician confirmation)")).toBeInTheDocument();
+    expect(screen.getByText("Unassigned")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Clinician Review" }));
+    await waitFor(() => {
+      expect(screen.getByText("Clinician Authorization Required")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("link", { name: "X-rays" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Right Wrist Injury")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Register Patient" })).toBeInTheDocument();
+  });
+
+  it("allows assigned clinician to view assigned case in Clinician Review", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "c-1",
+          email: "dr@example.com",
+          full_name: "Dr. Clinician",
+          role: "clinician",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-456",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      cases: [
+        {
+          id: "case-99",
+          patient_id: "p-1",
+          patient_name: "Patient One",
+          title: "Assigned Wrist Follow-up",
+          affected_side: "left",
+          injury_date: null,
+          patient_reported_context: null,
+          clinician_confirmed_diagnosis: null,
+          treatment_immobilization: null,
+          restrictions: null,
+          diagnosis_confirmed_by_id: null,
+          diagnosis_confirmed_at: null,
+          assigned_clinician: { id: "c-1", full_name: "Dr. Clinician" },
+          scans: [],
+          created_at: "2026-12-04T00:00:00Z",
+          updated_at: "2026-12-04T00:00:00Z",
+        },
+      ],
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/clinician-review"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Assigned Wrist Follow-up")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Save Clinician Confirmation" })).toBeInTheDocument();
+  });
+
+  it("renders experimental X-ray results, unavailable localization, and clinician annotations on /scans/:scanId", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "c-1",
+          email: "dr@example.com",
+          full_name: "Dr. Clinician",
+          role: "clinician",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-789",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      cases: [
+        {
+          id: "case-99",
+          patient_id: "p-1",
+          patient_name: "Patient One",
+          title: "Assigned Wrist Follow-up",
+          affected_side: "left",
+          injury_date: null,
+          patient_reported_context: null,
+          clinician_confirmed_diagnosis: null,
+          treatment_immobilization: null,
+          restrictions: null,
+          diagnosis_confirmed_by_id: null,
+          diagnosis_confirmed_at: null,
+          assigned_clinician: { id: "c-1", full_name: "Dr. Clinician" },
+          scans: [
+            {
+              id: "scan-55",
+              case_id: "case-99",
+              original_filename: "wrist.png",
+              mime_type: "image/png",
+              file_size_bytes: 2048,
+              width_px: 256,
+              height_px: 256,
+              captured_date: null,
+              notes: null,
+              analysis_status: "completed",
+              created_at: "2026-12-04T00:00:00Z",
+              derivative_url: "/api/v1/scans/scan-55/file?variant=derivative",
+              original_url: "/api/v1/scans/scan-55/file?variant=original",
+            },
+          ],
+          created_at: "2026-12-04T00:00:00Z",
+          updated_at: "2026-12-04T00:00:00Z",
+        },
+      ],
+      analyses: [
+        {
+          id: "an-1",
+          scan_id: "scan-55",
+          case_id: "case-99",
+          status: "completed",
+          task_name: "exploratory_multi_bone_fracture_category_classification",
+          model_id: "orthofrac_resnet18",
+          model_version: "0.1.0",
+          preprocessing_version: "xray_rgb_pad_resize_224_v1",
+          localization_status: "unavailable",
+          predicted_label: "uncertain",
+          class_scores: {
+            distal_fracture: 0.42,
+            non_fracture: 0.38,
+            post_fracture: 0.12,
+            proximal_fracture: 0.08,
+          },
+          max_score: 0.42,
+          normalized_entropy: 0.87,
+          is_uncertain: true,
+          uncertainty_reason: "max calibrated score below threshold",
+          limitations: ["Subject-independent evaluation cannot be established."],
+          error_message: null,
+          review_status: "pending_clinician_review",
+          reviewed_by_id: null,
+          reviewed_at: null,
+          clinician_override_label: null,
+          clinician_review_notes: null,
+          created_at: "2026-12-04T00:00:00Z",
+          started_at: "2026-12-04T00:00:01Z",
+          completed_at: "2026-12-04T00:00:02Z",
+        },
+      ],
+      annotations: [
+        {
+          id: "ann-1",
+          scan_id: "scan-55",
+          case_id: "case-99",
+          reviewer_id: "c-1",
+          reviewer_name: "Dr. Clinician",
+          reviewer_role: "clinician",
+          annotation_source: "clinician_entered",
+          coordinate_convention: "top_left_pixel_xy",
+          image_width_px: 256,
+          image_height_px: 256,
+          anatomical_region: "distal_radius",
+          view_projection: "pa",
+          anatomical_side: "left",
+          fracture_status: "fracture_present",
+          region_label: "distal_radius_line",
+          bbox_x_min: 40,
+          bbox_y_min: 50,
+          bbox_x_max: 140,
+          bbox_y_max: 160,
+          notes: "Clinician ROI",
+          created_at: "2026-12-04T00:00:03Z",
+        },
+      ],
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/scans/scan-55"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/X-Ray Results & Clinician Review/)).toBeInTheDocument();
+    });
+    expect(screen.getByText("AI Localization: unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("uncertain (abstained)")).toBeInTheDocument();
+    expect(await screen.findByText("Clinician-Entered (Dr. Clinician)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save Clinician Analysis Review" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders Today's Exercises honest paused, awaiting-approval, and active plan states", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "p-1",
+          email: "patient@example.com",
+          full_name: "Test Patient",
+          role: "patient",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-patient",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      todayExercises: [
+        {
+          case_id: "case-paused",
+          case_title: "Paused Wrist Case",
+          affected_side: "left",
+          as_of_date: "2026-12-04",
+          availability: "paused",
+          message: "Clinician paused the plan due to swelling.",
+          plan: {
+            id: "plan-1",
+            case_id: "case-paused",
+            version_number: 1,
+            status: "paused",
+            created_by_id: "c-1",
+            clinician_id: "c-1",
+            clinician_name: "Dr. Clinician",
+            approved_by_id: "c-1",
+            approved_at: "2026-12-03T10:00:00Z",
+            activated_at: "2026-12-03T10:05:00Z",
+            effective_start_date: "2026-12-03",
+            effective_end_date: "2026-12-17",
+            review_date: "2026-12-10",
+            permitted_rom_min_deg: -20,
+            permitted_rom_max_deg: 25,
+            restrictions: "Active-assisted only",
+            stop_instructions: "Stop if pain increases.",
+            clinical_notes: null,
+            status_reason: "Increased wrist swelling",
+            supersedes_plan_id: null,
+            exercises: [],
+            created_at: "2026-12-03T10:00:00Z",
+            updated_at: "2026-12-04T08:00:00Z",
+          },
+          exercises: [],
+        },
+        {
+          case_id: "case-active",
+          case_title: "Active Wrist Case",
+          affected_side: "right",
+          as_of_date: "2026-12-04",
+          availability: "active",
+          message: "Active clinician-approved plan (version 2) is in effect.",
+          plan: {
+            id: "plan-2",
+            case_id: "case-active",
+            version_number: 2,
+            status: "active",
+            created_by_id: "c-1",
+            clinician_id: "c-1",
+            clinician_name: "Dr. Clinician",
+            approved_by_id: "c-1",
+            approved_at: "2026-12-04T09:00:00Z",
+            activated_at: "2026-12-04T09:00:00Z",
+            effective_start_date: "2026-12-04",
+            effective_end_date: "2026-12-18",
+            review_date: "2026-12-11",
+            permitted_rom_min_deg: -30,
+            permitted_rom_max_deg: 35,
+            restrictions: "Gentle sagittal flexion/extension only.",
+            stop_instructions: "Stop if numbness occurs.",
+            clinical_notes: null,
+            status_reason: null,
+            supersedes_plan_id: null,
+            exercises: [],
+            created_at: "2026-12-04T09:00:00Z",
+            updated_at: "2026-12-04T09:00:00Z",
+          },
+          exercises: [
+            {
+              id: "pe-1",
+              exercise_id: "ex-flex",
+              exercise_slug: "wrist_flexion_extension",
+              exercise_name: "Active Wrist Flexion & Extension",
+              tracking_support_status: "supported",
+              instructions: "Move slowly within clinician-approved ROM.",
+              camera_positioning: "Side-on sagittal view showing forearm and hand.",
+              sort_order: 0,
+              sets: 3,
+              reps_per_set: 10,
+              hold_seconds: 2,
+              frequency_per_day: 2,
+              target_rom_deg: 30,
+              clinician_notes: "Comfort range only",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/exercises"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(await screen.findByText("Paused Wrist Case")).toBeInTheDocument();
+    expect(await screen.findByText("paused")).toBeInTheDocument();
+    expect(await screen.findByText(/Stop if numbness occurs\./)).toBeInTheDocument();
+    expect(await screen.findByText(/3 set\(s\) × 10 reps/)).toBeInTheDocument();
+    expect(screen.getByText(/Wrist Exercise Catalog/)).toBeInTheDocument();
+  });
+
+  it("renders clinician plan editor and version controls for assigned cases", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "c-1",
+          email: "clinician@example.com",
+          full_name: "Dr. Clinician",
+          role: "clinician",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-clin",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      cases: [
+        {
+          id: "case-10",
+          patient_id: "p-1",
+          patient_name: "Test Patient",
+          title: "Distal Radius Test Case",
+          affected_side: "left",
+          injury_date: null,
+          patient_reported_context: null,
+          clinician_confirmed_diagnosis: "Distal radius fracture",
+          treatment_immobilization: "Volar splint",
+          restrictions: "No load",
+          diagnosis_confirmed_by_id: "c-1",
+          diagnosis_confirmed_at: "2026-12-04T00:00:00Z",
+          assigned_clinician: {
+            id: "c-1",
+            full_name: "Dr. Clinician",
+            email: "clinician@example.com",
+          },
+          scans: [],
+          created_at: "2026-12-04T00:00:00Z",
+          updated_at: "2026-12-04T00:00:00Z",
+        },
+      ],
+      plans: [],
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/clinician-review"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(await screen.findByText("Create New Versioned Exercise Plan Draft")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Create Plan Draft" })).toBeInTheDocument();
+  });
+
+  it("opens WristTrackerPanel with ?debug=1 telemetry and preserves anatomical side on preview mirror toggle", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "p-1",
+          email: "patient@example.com",
+          full_name: "Test Patient",
+          role: "patient",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-patient",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      todayExercises: [
+        {
+          case_id: "case-active",
+          case_title: "Active Right Wrist Case",
+          affected_side: "right",
+          as_of_date: "2026-12-04",
+          availability: "active",
+          message: "Active clinician-approved plan (version 1) is in effect.",
+          plan: {
+            id: "plan-1",
+            case_id: "case-active",
+            version_number: 1,
+            status: "active",
+            created_by_id: "c-1",
+            clinician_id: "c-1",
+            clinician_name: "Dr. Clinician",
+            approved_by_id: "c-1",
+            approved_at: "2026-12-04T09:00:00Z",
+            activated_at: "2026-12-04T09:00:00Z",
+            effective_start_date: "2026-12-04",
+            effective_end_date: "2026-12-18",
+            review_date: "2026-12-11",
+            permitted_rom_min_deg: -25,
+            permitted_rom_max_deg: 30,
+            restrictions: "Gentle active motion only.",
+            stop_instructions: "Stop if pain spikes.",
+            clinical_notes: null,
+            status_reason: null,
+            supersedes_plan_id: null,
+            exercises: [],
+            created_at: "2026-12-04T09:00:00Z",
+            updated_at: "2026-12-04T09:00:00Z",
+          },
+          exercises: [
+            {
+              id: "pe-1",
+              exercise_id: "ex-flex",
+              exercise_slug: "wrist_flexion_extension",
+              exercise_name: "Active Wrist Flexion & Extension",
+              tracking_support_status: "supported",
+              instructions: "Move slowly within clinician-approved ROM.",
+              camera_positioning: "Side-on sagittal view.",
+              sort_order: 0,
+              sets: 2,
+              reps_per_set: 5,
+              hold_seconds: 1,
+              frequency_per_day: 2,
+              target_rom_deg: 25,
+              clinician_notes: null,
+            },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/exercises?debug=1"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    const startBtn = await screen.findByRole("button", { name: "Start Webcam Session" });
+    await user.click(startBtn);
+
+    expect(
+      await screen.findByText(
+        /Side-On Wrist Flexion \/ Extension Tracker — Active Right Wrist Case/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("tracker-debug-panel")).toBeInTheDocument();
+    expect(screen.getByText(/raw_angle:/)).toBeInTheDocument();
+    expect(screen.getByText(/smoothed_angle:/)).toBeInTheDocument();
+    expect(screen.getByText(/fps:/)).toBeInTheDocument();
+    expect(screen.getByText(/10 total reps/)).toBeInTheDocument();
+
+    const sideSelect = screen.getByLabelText("Anatomical Side (Required)") as HTMLSelectElement;
+    expect(sideSelect.value).toBe("right");
+    const viewport = screen.getByTestId("tracker-viewport");
+    expect(viewport.className).toContain("-scale-x-100");
+
+    await user.click(screen.getByLabelText(/Mirror Preview/));
+    expect(viewport.className).not.toContain("-scale-x-100");
+    expect(sideSelect.value).toBe("right");
+
+    // Attempting webcam start in jsdom without mediaDevices surfaces honest error
+    await user.click(screen.getByRole("button", { name: "Start Webcam" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Browser camera access .* is unavailable/,
+    );
+  });
+
+  it("renders Progress Dashboard insufficient baseline state vs established baseline, change, and clinician flags", async () => {
+    const sampleCase = {
+      id: "case-77",
+      patient_id: "p-1",
+      patient_name: "Test Patient",
+      title: "Right Wrist Recovery",
+      affected_side: "right",
+      injury_date: null,
+      patient_reported_context: null,
+      clinician_confirmed_diagnosis: "Distal radius fracture",
+      treatment_immobilization: "Volar splint",
+      restrictions: "Active flexion/extension only.",
+      diagnosis_confirmed_by_id: "c-1",
+      diagnosis_confirmed_at: "2026-12-01T00:00:00Z",
+      assigned_clinician: { id: "c-1", full_name: "Dr. Clinician" },
+      scans: [],
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    };
+
+    const sessionBase = {
+      case_id: "case-77",
+      patient_id: "p-1",
+      plan_id: "plan-1",
+      plan_version_number: 1,
+      plan_exercise_id: "pe-1",
+      exercise_id: "ex-flex",
+      exercise_slug: "wrist_flexion_extension",
+      exercise_name: "Active Wrist Flexion & Extension",
+      affected_side: "right",
+      capture_protocol: "side_on_sagittal_v1",
+      preprocessing_version: "wrist_sagittal_iso_v1",
+      input_source: "live_webcam",
+      status: "completed",
+      completed_at: "2026-12-04T09:00:00Z",
+      duration_seconds: 30,
+      frame_count: 60,
+      valid_frame_count: 58,
+      dropped_frame_count: 2,
+      tracking_completeness_ratio: 0.9667,
+      tracking_quality_score: 0.92,
+      is_valid_comparable: true,
+      comparability_note: "Compatible live webcam session.",
+      calibration_neutral_deg: 2.0,
+      calibration_std_deg: 1.0,
+      completed_reps: 10,
+      prescribed_reps: 10,
+      adherence_ratio: 1.0,
+      measured_rom_min_deg: -25,
+      measured_rom_max_deg: 35,
+      measured_rom_span_deg: 60,
+      patient_pain_score: 2,
+      patient_pain_notes: null,
+      stopped_early: false,
+      stop_reason: null,
+      analysis_status: "completed",
+      analysis_feature_version: "wrist_features_v1",
+      movement_model_status: "unavailable",
+      analyzed_at: "2026-12-04T09:00:01Z",
+      rep_events: [],
+      flags: [],
+      created_at: "2026-12-04T09:00:00Z",
+      updated_at: "2026-12-04T09:00:01Z",
+    };
+
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "p-1",
+          email: "patient@example.com",
+          full_name: "Test Patient",
+          role: "patient",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-p",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      cases: [sampleCase],
+      sessions: [
+        { ...sessionBase, id: "s1", started_at: "2026-12-01T09:00:00Z" },
+        { ...sessionBase, id: "s2", started_at: "2026-12-02T09:00:00Z" },
+        { ...sessionBase, id: "s3", started_at: "2026-12-03T09:00:00Z" },
+        {
+          ...sessionBase,
+          id: "s4",
+          started_at: "2026-12-04T09:00:00Z",
+          measured_rom_span_deg: 72,
+          patient_pain_score: 7,
+        },
+      ],
+      trend: {
+        case_id: "case-77",
+        case_title: "Right Wrist Recovery",
+        exercise_id: "ex-flex",
+        exercise_name: "Active Wrist Flexion & Extension",
+        affected_side: "right",
+        capture_protocol: "side_on_sagittal_v1",
+        total_completed_sessions: 4,
+        comparable_session_count: 4,
+        excluded_session_count: 0,
+        baseline_required_sessions: 3,
+        baseline_status: "established",
+        baseline: {
+          session_ids: ["s1", "s2", "s3"],
+          session_count: 3,
+          mean_rom_span_deg: 60.0,
+          mean_rom_min_deg: -25.0,
+          mean_rom_max_deg: 35.0,
+          mean_pain_score: 2.0,
+          mean_adherence_ratio: 1.0,
+        },
+        latest_change: {
+          latest_session_id: "s4",
+          rom_span_change_deg: 12.0,
+          pain_score_change: 5.0,
+          adherence_ratio_change: 0.0,
+          rom_uncertainty_deg: 5.0,
+          descriptive_rom_change: "measured_rom_increase",
+          change_rule_explanation:
+            "Descriptive ROM change compares latest valid session to 3-session baseline.",
+        },
+        comparable_sessions: [
+          { ...sessionBase, id: "s1", started_at: "2026-12-01T09:00:00Z" },
+          { ...sessionBase, id: "s2", started_at: "2026-12-02T09:00:00Z" },
+          { ...sessionBase, id: "s3", started_at: "2026-12-03T09:00:00Z" },
+          {
+            ...sessionBase,
+            id: "s4",
+            started_at: "2026-12-04T09:00:00Z",
+            measured_rom_span_deg: 72,
+            patient_pain_score: 7,
+          },
+        ],
+        excluded_sessions: [],
+        open_flags_count: 1,
+        clinical_notice:
+          "Measured ROM, adherence, and pain track functional rehabilitation only. Never indicates bone union.",
+        outcome_forecasting_status: "unavailable",
+      },
+      flags: [
+        {
+          id: "flag-1",
+          case_id: "case-77",
+          session_id: "s4",
+          flag_code: "high_pain_reported",
+          severity: "attention",
+          title: "Patient reported pain 7/10",
+          evidence_summary: "Session pain score 7/10 met policy threshold 6/10.",
+          policy_rule: "plan_v1.flag_pain_threshold >= 6",
+          status: "open",
+          reviewed_by_id: null,
+          reviewed_at: null,
+          clinician_notes: null,
+          created_at: "2026-12-04T09:00:01Z",
+        },
+      ],
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/progress"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(await screen.findByText("established")).toBeInTheDocument();
+    expect(await screen.findByText(/60° ROM span/)).toBeInTheDocument();
+    expect(await screen.findByText(/\+12° ROM \(±5° uncertainty\)/)).toBeInTheDocument();
+    expect(await screen.findByText("Patient reported pain 7/10")).toBeInTheDocument();
+    expect(screen.getByText(/plan_v1\.flag_pain_threshold >= 6/)).toBeInTheDocument();
+    expect(screen.getByTestId("progress-trend-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("four-layer-session-evidence")).toBeInTheDocument();
+  });
+
+  it("renders /models comparison metrics accurately and displays unavailable instead of 0 for missing metrics", async () => {
+    setupFetchMock({
+      meResponse: jsonResponse({
+        user: {
+          id: "c-1",
+          email: "clinician@example.com",
+          full_name: "Dr. Clinician",
+          role: "clinician",
+          is_active: true,
+          created_at: "2026-12-04T00:00:00Z",
+        },
+        csrf_token: "csrf-c",
+        expires_at: "2026-12-05T00:00:00Z",
+      }),
+      modelsComparison: {
+        movement_pipeline_status: "evaluated",
+        movement_serving_status: "available",
+        movement_serving_reason: null,
+        blocked_reason: null,
+        pipeline_version: "movement_research_v1",
+        preprocessing_version: "hand21_sideon_v1",
+        evaluation_protocol: "grouped_kfold",
+        seed: 42,
+        dataset_summary: { unique_subjects: 6, window_count: 24 },
+        tasks: {
+          exercise_recognition: {
+            task_name: "exercise_recognition",
+            status: "evaluated",
+            reason: null,
+            classes: ["wrist_flexion_extension", "wrist_radial_ulnar_deviation"],
+            num_folds: 3,
+            models: [
+              {
+                model_name: "stgcn",
+                task_name: "exercise_recognition",
+                sample_count: 24,
+                subject_count: 6,
+                accuracy: 0.9167,
+                balanced_accuracy: 0.9167,
+                macro_f1: 0.915,
+                weighted_f1: 0.915,
+                ece: 0.042,
+                macro_f1_ci95: [0.82, 1.0],
+                macro_ovr_auc: null,
+                confusion_matrix: [
+                  [11, 1],
+                  [1, 11],
+                ],
+                per_class: {},
+                onnx_parity_max_abs_diff: 1.2e-5,
+                onnx_parity_passed: true,
+                observed_mean_latency_ms: 1.42,
+                observed_prediction_count: 3,
+                limitations: ["Evaluated on synthetic test cohort."],
+              },
+            ],
+          },
+        },
+        xray_baseline: {
+          status: "evaluated",
+          model_id: "orthofrac_resnet18",
+          task_name: "exploratory_4class_orthofrac_xr",
+          localization_status: "unavailable",
+          preprocessing_version: "xray_rgb_pad_resize_224_v1",
+          subject_independent: false,
+          test_accuracy: 0.6667,
+          test_macro_f1: 0.6489,
+          test_ece: 0.0921,
+          sample_counts: { train: 1043, val: 225, test: 225 },
+          limitations: ["Exploratory multi-bone classification only."],
+        },
+        outcome_forecasting: {
+          status: "unavailable",
+          reason: "Longitudinal clinical follow-up labels unavailable.",
+        },
+        separation_notice:
+          "Rule-based movement, model predictions, clinician judgments, and forecasts remain separate.",
+      },
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/models"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(
+      await screen.findByText(/Research Model Comparison & Evaluation Evidence/),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId("model-chart-exercise_recognition")).toBeInTheDocument();
+    expect(await screen.findByText("stgcn")).toBeInTheDocument();
+    expect(screen.getByText(/1\.42 ms \(n=3\)/)).toBeInTheDocument();
+    expect(screen.getByText(/AUC: unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/orthofrac_resnet18/)).toBeInTheDocument();
+  });
+});

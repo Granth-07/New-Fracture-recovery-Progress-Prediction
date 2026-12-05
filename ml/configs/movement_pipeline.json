@@ -1,0 +1,50 @@
+{
+  "pipeline_version": "movement_research_v1",
+  "preprocessing_version": "hand21_sideon_v1",
+  "seed": 42,
+  "window_size": 64,
+  "window_stride": 32,
+  "min_valid_frame_ratio": 0.7,
+  "num_joints": 21,
+  "joint_channels": 3,
+  "manifest_path": "ml/data/raw/movement/manifest.csv",
+  "extracted_dir": "ml/data/landmarks/movement",
+  "splits_dir": "ml/data/splits",
+  "artifacts_dir": "ml/artifacts/movement_models",
+  "reports_dir": "ml/reports",
+  "evaluation_protocol": "grouped_kfold",
+  "n_splits": 5,
+  "tasks": {
+    "exercise_recognition": {
+      "label_column": "exercise_label",
+      "classes": [
+        "wrist_flexion_extension",
+        "wrist_radial_ulnar_deviation",
+        "wrist_pronation_supination",
+        "finger_tendon_glide"
+      ]
+    },
+    "movement_quality": {
+      "label_column": "quality_label",
+      "classes": [
+        "adequate_form",
+        "restricted_rom_observed",
+        "compensatory_movement",
+        "uninterpretable_capture"
+      ]
+    }
+  },
+  "training": {
+    "epochs": 25,
+    "batch_size": 16,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "hidden_dim": 64,
+    "patience": 6,
+    "onnx_atol": 0.001
+  },
+  "outcome_forecasting": {
+    "status": "unavailable",
+    "reason": "Longitudinal clinical wrist-fracture cohort follow-up labels and defined prediction horizon are not yet available."
+  }
+}

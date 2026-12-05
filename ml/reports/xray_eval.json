@@ -1,0 +1,196 @@
+{
+  "generated_at_utc": "2026-12-04T08:51:43.063421+00:00",
+  "model_id": "orthofrac_resnet18",
+  "model_version": "0.1.0",
+  "architecture": "resnet18_imagenet_transfer",
+  "task_name": "exploratory_multi_bone_fracture_category_classification",
+  "dataset_version": "orthofrac_xr_v1",
+  "split_manifest_path": "ml/data/splits/orthofrac_xr_exploratory_splits.json",
+  "split_seed": 42,
+  "subject_independent": false,
+  "wrist_isolated": false,
+  "localization_status": "unavailable",
+  "device_used": "cuda",
+  "best_epoch": 11,
+  "sample_counts": {
+    "train": 1043,
+    "val": 225,
+    "test": 225
+  },
+  "validation_calibration": {
+    "temperature": 2.052511,
+    "val_macro_f1_best_epoch": 0.6142,
+    "abstain_min_max_score": 0.4,
+    "abstain_max_normalized_entropy": 0.9142,
+    "val_selective_accuracy": 0.6766,
+    "val_coverage": 0.8933
+  },
+  "test_metrics": {
+    "accuracy": 0.6667,
+    "macro_f1": 0.6489,
+    "weighted_f1": 0.6653,
+    "ece_10_bins": 0.092079,
+    "brier_score": 0.471107,
+    "mean_normalized_entropy": 0.6797,
+    "selective_coverage_at_val_threshold": 0.8489,
+    "selective_accuracy_at_val_threshold": 0.6911,
+    "per_class": {
+      "distal_fracture": {
+        "precision": 0.7273,
+        "recall": 0.6667,
+        "f1_score": 0.6957,
+        "support": 48
+      },
+      "non_fracture": {
+        "precision": 0.7216,
+        "recall": 0.7865,
+        "f1_score": 0.7527,
+        "support": 89
+      },
+      "post_fracture": {
+        "precision": 0.4902,
+        "recall": 0.4902,
+        "f1_score": 0.4902,
+        "support": 51
+      },
+      "proximal_fracture": {
+        "precision": 0.697,
+        "recall": 0.6216,
+        "f1_score": 0.6571,
+        "support": 37
+      }
+    },
+    "confusion_matrix": {
+      "labels": [
+        "distal_fracture",
+        "non_fracture",
+        "post_fracture",
+        "proximal_fracture"
+      ],
+      "matrix": [
+        [
+          32,
+          2,
+          11,
+          3
+        ],
+        [
+          6,
+          70,
+          10,
+          3
+        ],
+        [
+          5,
+          17,
+          25,
+          4
+        ],
+        [
+          1,
+          8,
+          5,
+          23
+        ]
+      ]
+    }
+  },
+  "onnx_verification": {
+    "onnx_path": "ml/artifacts/xray_classifier/xray_classifier.onnx",
+    "onnx_sha256": "c5030dfd1aceac20d6ec9c7cdb7f24933f227f7a6afbecdd6b8fcce6d3b9b8b6",
+    "pytorch_onnx_max_abs_diff": 1.413e-05
+  },
+  "training_history": [
+    {
+      "epoch": 1,
+      "train_loss": 1.34337,
+      "val_accuracy": 0.4133,
+      "val_macro_f1": 0.3245
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.14975,
+      "val_accuracy": 0.4756,
+      "val_macro_f1": 0.4161
+    },
+    {
+      "epoch": 3,
+      "train_loss": 1.02204,
+      "val_accuracy": 0.4311,
+      "val_macro_f1": 0.3954
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.89004,
+      "val_accuracy": 0.52,
+      "val_macro_f1": 0.4971
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.77176,
+      "val_accuracy": 0.5378,
+      "val_macro_f1": 0.465
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.71319,
+      "val_accuracy": 0.5156,
+      "val_macro_f1": 0.4736
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.57851,
+      "val_accuracy": 0.5778,
+      "val_macro_f1": 0.5506
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.45495,
+      "val_accuracy": 0.5822,
+      "val_macro_f1": 0.5371
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.35978,
+      "val_accuracy": 0.5867,
+      "val_macro_f1": 0.5656
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.31082,
+      "val_accuracy": 0.6,
+      "val_macro_f1": 0.5779
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.24619,
+      "val_accuracy": 0.64,
+      "val_macro_f1": 0.6142
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.19377,
+      "val_accuracy": 0.6311,
+      "val_macro_f1": 0.6104
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.16982,
+      "val_accuracy": 0.6044,
+      "val_macro_f1": 0.5767
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.16046,
+      "val_accuracy": 0.6267,
+      "val_macro_f1": 0.6027
+    }
+  ],
+  "limitations": [
+    "OrthoFrac-XR omits patient identifiers (~1,300 patients across 1,493 images); subject-independent evaluation cannot be established.",
+    "Dataset mixes 17 skeletal bone types; wrist-only isolation is not reliable on non_fracture/post_fracture images.",
+    "Bounding boxes/segmentation masks do not exist; fracture localization is unavailable.",
+    "post_fracture labels cross-sectional callus/malunion/poor-alignment findings, not biological healing stages.",
+    "Experimental research scores only; never use to diagnose, clear patients, or activate exercises."
+  ]
+}
