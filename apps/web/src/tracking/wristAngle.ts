@@ -1,5 +1,6 @@
 import type {
   AnatomicalSide,
+  JointFramingStatus,
   LandmarkPoint,
   SideOnFrameResult,
   TrackingQualityIssue,
@@ -63,6 +64,17 @@ function selectPoseIndices(side: AnatomicalSide): { elbowIdx: number; wristIdx: 
   return { elbowIdx: POSE_INDICES.RIGHT_ELBOW, wristIdx: POSE_INDICES.RIGHT_WRIST };
 }
 
+function buildDefaultJointStatus(overrides: Partial<JointFramingStatus> = {}): JointFramingStatus {
+  return {
+    elbow: "missing",
+    poseWrist: "missing",
+    handLandmarks: "missing",
+    wristAlignment: "unknown",
+    forearmProfile: "unknown",
+    ...overrides,
+  };
+}
+
 function failResult(
   qualityIssue: TrackingQualityIssue,
   qualityMessage: string,
@@ -79,6 +91,7 @@ function failResult(
     handLengthNorm: null,
     wristPairDistanceNorm: null,
     overlayPoints: null,
+    jointStatus: buildDefaultJointStatus(),
     ...partial,
   };
 }
@@ -114,21 +127,60 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
 
   const elbow = poseLandmarks[elbowIdx];
   const poseWrist = poseLandmarks[wristIdx];
-  if (!isPointFiniteInBounds(elbow) || !isPointFiniteInBounds(poseWrist)) {
+  const elbowInBounds = isPointFiniteInBounds(elbow);
+  const poseWristInBounds = isPointFiniteInBounds(poseWrist);
+  const elbowVis = elbow?.visibility ?? 1;
+  const wristVis = poseWrist?.visibility ?? 1;
+
+  if (!elbowInBounds || !poseWristInBounds) {
     return failResult(
       "missing_pose_arm",
       `Keep your ${affectedSide} elbow and wrist inside the camera frame.`,
+      {
+        jointStatus: buildDefaultJointStatus({
+          elbow: elbowInBounds
+            ? elbowVis < MIN_POSE_VISIBILITY
+              ? "low_visibility"
+              : "visible"
+            : "missing",
+          poseWrist: poseWristInBounds
+            ? wristVis < MIN_POSE_VISIBILITY
+              ? "low_visibility"
+              : "visible"
+            : "missing",
+          handLandmarks: handLandmarksList && handLandmarksList.length > 0 ? "visible" : "missing",
+        }),
+      },
     );
   }
 
-  const elbowVis = elbow.visibility ?? 1;
-  const wristVis = poseWrist.visibility ?? 1;
   const poseVisibility = Math.min(elbowVis, wristVis);
+  const elbowJointState: JointFramingStatus["elbow"] =
+    elbowVis < MIN_POSE_VISIBILITY ? "low_visibility" : "visible";
+  const wristJointState: JointFramingStatus["poseWrist"] =
+    wristVis < MIN_POSE_VISIBILITY ? "low_visibility" : "visible";
+  const hasRawHand = Boolean(
+    handLandmarksList &&
+    handLandmarksList.some(
+      (hand) =>
+        hand &&
+        hand.length > HAND_INDICES.PINKY_MCP &&
+        isPointFiniteInBounds(hand[HAND_INDICES.WRIST]),
+    ),
+  );
+
   if (poseVisibility < MIN_POSE_VISIBILITY) {
     return failResult(
       "low_landmark_visibility",
       `Low Pose visibility (${poseVisibility.toFixed(2)}). Improve lighting and show bare ${affectedSide} forearm side-on.`,
-      { poseVisibility },
+      {
+        poseVisibility,
+        jointStatus: buildDefaultJointStatus({
+          elbow: elbowJointState,
+          poseWrist: wristJointState,
+          handLandmarks: hasRawHand ? "visible" : "missing",
+        }),
+      },
     );
   }
 
@@ -142,7 +194,16 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
     return failResult(
       "foreshortened_view",
       "Forearm appears foreshortened. Turn side-on so the elbow-to-wrist profile crosses the camera view.",
-      { poseVisibility, forearmLengthNorm: forearmLen },
+      {
+        poseVisibility,
+        forearmLengthNorm: forearmLen,
+        jointStatus: buildDefaultJointStatus({
+          elbow: "visible",
+          poseWrist: "visible",
+          handLandmarks: hasRawHand ? "visible" : "missing",
+          forearmProfile: "foreshortened",
+        }),
+      },
     );
   }
 
@@ -150,6 +211,12 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
     return failResult("missing_hand", `Show your ${affectedSide} hand clearly in profile.`, {
       poseVisibility,
       forearmLengthNorm: forearmLen,
+      jointStatus: buildDefaultJointStatus({
+        elbow: "visible",
+        poseWrist: "visible",
+        handLandmarks: "missing",
+        forearmProfile: "side_on_ok",
+      }),
     });
   }
 
@@ -176,6 +243,12 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
     return failResult("missing_hand", `Hand landmarks incomplete for ${affectedSide} wrist.`, {
       poseVisibility,
       forearmLengthNorm: forearmLen,
+      jointStatus: buildDefaultJointStatus({
+        elbow: "visible",
+        poseWrist: "visible",
+        handLandmarks: "missing",
+        forearmProfile: "side_on_ok",
+      }),
     });
   }
 
@@ -187,6 +260,13 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
         poseVisibility,
         forearmLengthNorm: forearmLen,
         wristPairDistanceNorm: bestDist,
+        jointStatus: buildDefaultJointStatus({
+          elbow: "visible",
+          poseWrist: "visible",
+          handLandmarks: "visible",
+          wristAlignment: "mismatch",
+          forearmProfile: "side_on_ok",
+        }),
       },
     );
   }
@@ -204,6 +284,13 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
       poseVisibility,
       forearmLengthNorm: forearmLen,
       wristPairDistanceNorm: bestDist,
+      jointStatus: buildDefaultJointStatus({
+        elbow: "visible",
+        poseWrist: "visible",
+        handLandmarks: "missing",
+        wristAlignment: "aligned",
+        forearmProfile: "side_on_ok",
+      }),
     });
   }
 
@@ -227,6 +314,13 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
         forearmLengthNorm: forearmLen,
         handLengthNorm: handLen,
         wristPairDistanceNorm: bestDist,
+        jointStatus: buildDefaultJointStatus({
+          elbow: "visible",
+          poseWrist: "visible",
+          handLandmarks: "visible",
+          wristAlignment: "aligned",
+          forearmProfile: "foreshortened",
+        }),
       },
     );
   }
@@ -263,6 +357,13 @@ export function evaluateSideOnWristFrame(input: WristFrameInput): SideOnFrameRes
       handWrist: { x: handWrist.x, y: handWrist.y },
       mcpCenter: mcpCenterNorm,
     },
+    jointStatus: buildDefaultJointStatus({
+      elbow: "visible",
+      poseWrist: "visible",
+      handLandmarks: "visible",
+      wristAlignment: "aligned",
+      forearmProfile: "side_on_ok",
+    }),
   };
 }
 

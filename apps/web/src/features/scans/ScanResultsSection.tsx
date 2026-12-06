@@ -123,7 +123,7 @@ function AnalysisReviewForm({ analysis }: { analysis: ScanAnalysisResponse }) {
       <button
         type="submit"
         disabled={mutation.isPending}
-        className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        className="rounded bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800 disabled:opacity-50"
       >
         {mutation.isPending ? "Saving review..." : "Save Clinician Analysis Review"}
       </button>
@@ -210,7 +210,7 @@ function ClinicianAnnotationForm({
       </div>
 
       {draftBox && (
-        <p className="rounded bg-sky-50 px-3 py-2 font-mono text-xs text-sky-900">
+        <p className="rounded bg-teal-50 px-3 py-2 font-mono text-xs text-teal-900">
           Selected clinician box (top_left_pixel_xy): x=[{draftBox.xMin}, {draftBox.xMax}], y=[
           {draftBox.yMin}, {draftBox.yMax}]
         </p>
@@ -330,7 +330,7 @@ function ClinicianAnnotationForm({
       <button
         type="submit"
         disabled={mutation.isPending}
-        className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
       >
         {mutation.isPending ? "Saving..." : "Save Clinician-Entered Annotation"}
       </button>
@@ -348,6 +348,8 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
     xMax: number;
     yMax: number;
   } | null>(null);
+  const [previewZoom, setPreviewZoom] = useState<1 | 1.5 | 2>(1);
+  const [invertRadiograph, setInvertRadiograph] = useState(false);
   const [triggerError, setTriggerError] = useState<string | null>(null);
 
   const casesQuery = useQuery({
@@ -453,7 +455,7 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
               Case:{" "}
               <Link
                 to={`/cases/${matchedCase.id}`}
-                className="font-medium text-sky-700 hover:underline"
+                className="font-medium text-teal-700 hover:underline"
               >
                 {matchedCase.title}
               </Link>
@@ -468,14 +470,17 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
+            <span className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
               AI Localization: unavailable
+            </span>
+            <span className="rounded-md border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-800">
+              Wrist-Specific Classifier Validation: unestablished
             </span>
             <button
               type="button"
               disabled={triggerMutation.isPending}
               onClick={() => triggerMutation.mutate()}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               {triggerMutation.isPending ? "Queueing..." : "Run Experimental X-Ray Analysis"}
             </button>
@@ -497,26 +502,74 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
 
       {/* Image Preview + Clinician-Entered Box Overlay (never AI guessed boxes) */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-slate-900">
-            Authenticated X-Ray Preview &amp; Clinician-Entered Overlays
-          </h3>
-          {isAssignedClinician && (
-            <span className="text-xs text-slate-600">
-              {cornerA
-                ? `First corner set (${cornerA.x}, ${cornerA.y}); click opposite corner...`
-                : "Clinician mode: click two corners on the image to draw a box."}
-            </span>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">
+              Authenticated X-Ray Preview &amp; Clinician-Entered Overlays
+            </h3>
+            {isAssignedClinician && (
+              <p className="mt-0.5 text-xs text-slate-600">
+                {cornerA
+                  ? `First corner set (${cornerA.x}, ${cornerA.y}); click opposite corner...`
+                  : "Clinician mode: click two corners on the image to draw a box."}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {([1, 1.5, 2] as const).map((z) => (
+              <button
+                key={z}
+                type="button"
+                onClick={() => setPreviewZoom(z)}
+                className={`rounded border px-2.5 py-1 font-medium ${
+                  previewZoom === z
+                    ? "border-teal-700 bg-teal-50 text-teal-900"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {z === 1 ? "100%" : `${Math.round(z * 100)}%`}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setInvertRadiograph((v) => !v)}
+              aria-pressed={invertRadiograph}
+              className={`rounded border px-2.5 py-1 font-medium ${
+                invertRadiograph
+                  ? "border-teal-700 bg-teal-50 text-teal-900"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Invert
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewZoom(1);
+                setInvertRadiograph(false);
+              }}
+              className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Reset
+            </button>
+          </div>
         </div>
 
-        <div className="mt-4 flex justify-center rounded-lg bg-slate-950 p-3">
-          <div className="relative inline-block">
+        <div className="mt-4 flex justify-center overflow-auto rounded-lg border border-slate-300 bg-slate-950 p-3">
+          <div
+            className="relative inline-block origin-top-left transition-transform"
+            style={{
+              width: previewZoom === 1 ? "auto" : `${previewZoom * 100}%`,
+            }}
+          >
             <img
               src={resolveApiUrl(matchedScan.derivative_url)}
               alt={`Sanitized X-ray derivative ${matchedScan.original_filename}`}
               onClick={handleImageClick}
-              className={`max-h-[460px] w-auto select-none ${isAssignedClinician ? "cursor-crosshair" : ""}`}
+              style={{
+                filter: invertRadiograph ? "invert(1)" : undefined,
+              }}
+              className={`max-h-[480px] w-auto select-none ${previewZoom > 1 ? "w-full max-h-none" : ""} ${isAssignedClinician ? "cursor-crosshair" : ""}`}
             />
             <svg
               viewBox={`0 0 ${matchedScan.width_px} ${matchedScan.height_px}`}
@@ -612,7 +665,7 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
                   <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-semibold text-amber-900">
                     Localization: {analysis.localization_status}
                   </span>
-                  <span className="rounded bg-sky-100 px-2 py-0.5 font-mono text-xs font-semibold text-sky-900">
+                  <span className="rounded bg-teal-100 px-2 py-0.5 font-mono text-xs font-semibold text-teal-900">
                     Review: {analysis.review_status}
                   </span>
                 </div>

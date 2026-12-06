@@ -28,6 +28,7 @@ export interface UserPublic {
   email: string;
   full_name: string;
   role: UserRole;
+  timezone?: string;
   is_active: boolean;
   created_at: string;
 }
@@ -167,6 +168,7 @@ export interface PlanCreateOrUpdatePayload {
   effective_start_date?: string | null;
   effective_end_date?: string | null;
   review_date?: string | null;
+  schedule_timezone?: string | null;
   permitted_rom_min_deg?: number | null;
   permitted_rom_max_deg?: number | null;
   restrictions?: string | null;
@@ -206,6 +208,7 @@ export interface ExercisePlan {
   effective_start_date: string | null;
   effective_end_date: string | null;
   review_date: string | null;
+  schedule_timezone?: string;
   permitted_rom_min_deg: number | null;
   permitted_rom_max_deg: number | null;
   restrictions: string | null;
@@ -226,6 +229,7 @@ export interface TodayExercisesResponse {
   case_title: string;
   affected_side: string;
   as_of_date: string;
+  schedule_timezone?: string;
   availability: TodayAvailability;
   message: string;
   plan: ExercisePlan | null;
@@ -271,6 +275,7 @@ export interface RegisterPayload {
   email: string;
   full_name: string;
   password: string;
+  timezone?: string;
 }
 
 export interface LoginPayload {
@@ -702,6 +707,8 @@ export async function getTodayExercises(): Promise<TodayExercisesResponse[]> {
   return apiRequest<TodayExercisesResponse[]>("/api/v1/today-exercises", { method: "GET" });
 }
 
+export type RepComplianceStatus = "verified_within_rom" | "verified_outside_rom" | "unverified";
+
 export interface RepEventRecord {
   id: string;
   rep_index: number;
@@ -712,6 +719,7 @@ export interface RepEventRecord {
   peak_extension_deg: number | null;
   rom_span_deg: number | null;
   within_clinician_rom: boolean;
+  compliance_status?: RepComplianceStatus;
 }
 
 export interface ClinicianFlag {
@@ -758,6 +766,9 @@ export interface ExerciseSessionRecord {
   calibration_neutral_deg: number | null;
   calibration_std_deg: number | null;
   completed_reps: number;
+  compliant_reps?: number;
+  out_of_range_reps?: number;
+  unverified_reps?: number;
   prescribed_reps: number;
   adherence_ratio: number | null;
   measured_rom_min_deg: number | null;

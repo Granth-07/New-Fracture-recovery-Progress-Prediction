@@ -31,7 +31,7 @@ function flagBadgeStyle(severity: ClinicianFlag["severity"]): string {
     case "warning":
       return "border-amber-300 bg-amber-50 text-amber-900";
     default:
-      return "border-sky-300 bg-sky-50 text-sky-900";
+      return "border-teal-300 bg-teal-50 text-teal-900";
   }
 }
 
@@ -48,6 +48,7 @@ export function ProgressDashboardSection() {
   const [selectedCaseId, setSelectedCaseId] = useState<string>("");
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>("");
   const [selectedSide, setSelectedSide] = useState<string>("");
+  const [chartViewMode, setChartViewMode] = useState<"chart" | "table">("chart");
   const [flagNotes, setFlagNotes] = useState<Record<string, string>>({});
   const [flagMsg, setFlagMsg] = useState<string | null>(null);
   const [flagErr, setFlagErr] = useState<string | null>(null);
@@ -180,7 +181,7 @@ export function ProgressDashboardSection() {
               id="progress-case-select"
               value={effectiveCaseId}
               onChange={(e) => setSelectedCaseId(e.target.value)}
-              className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+              className="mt-1 h-9 w-full truncate rounded-md border border-slate-300 bg-white px-2.5 text-sm"
             >
               {casesQuery.data.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -201,7 +202,7 @@ export function ProgressDashboardSection() {
               id="progress-ex-select"
               value={selectedExerciseId}
               onChange={(e) => setSelectedExerciseId(e.target.value)}
-              className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+              className="mt-1 h-9 w-full truncate rounded-md border border-slate-300 bg-white px-2.5 text-sm"
             >
               <option value="">Latest recorded exercise</option>
               {catalogQuery.data?.map((ex) => (
@@ -223,7 +224,7 @@ export function ProgressDashboardSection() {
               id="progress-side-select"
               value={selectedSide}
               onChange={(e) => setSelectedSide(e.target.value)}
-              className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+              className="mt-1 h-9 w-full truncate rounded-md border border-slate-300 bg-white px-2.5 text-sm"
             >
               <option value="">Case / latest session side</option>
               <option value="left">Left wrist</option>
@@ -321,27 +322,90 @@ export function ProgressDashboardSection() {
             )}
           </section>
 
-          {/* Comparable Session Chart */}
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-base font-semibold text-slate-900">
-              ROM Excursion &amp; Pain Trend Across Comparable Sessions
-            </h3>
+          {/* Comparable Session Chart & Accessible Table */}
+          <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">
+                ROM Excursion &amp; Pain Trend Across Comparable Sessions
+              </h3>
+              {chartData.length > 0 && (
+                <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setChartViewMode("chart")}
+                    className={`rounded px-2.5 py-1 font-medium ${
+                      chartViewMode === "chart"
+                        ? "bg-teal-700 text-white"
+                        : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Trend Chart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartViewMode("table")}
+                    className={`rounded px-2.5 py-1 font-medium ${
+                      chartViewMode === "table"
+                        ? "bg-teal-700 text-white"
+                        : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Data Table
+                  </button>
+                </div>
+              )}
+            </div>
             {chartData.length === 0 ? (
               <p className="mt-2 text-xs text-slate-600">
                 No valid comparable live-webcam sessions recorded yet for this exercise and side.
               </p>
+            ) : chartViewMode === "table" ? (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600">
+                      <th className="py-2 pr-3">Session</th>
+                      <th className="py-2 pr-3">ROM Span (deg)</th>
+                      <th className="py-2 pr-3">Range Min–Max (deg)</th>
+                      <th className="py-2 pr-3">Pain (0–10)</th>
+                      <th className="py-2 pr-3">Plan Adherence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {chartData.map((row) => (
+                      <tr key={row.label} className="border-b border-slate-100">
+                        <td className="py-2 pr-3 font-medium text-slate-900">{row.label}</td>
+                        <td className="py-2 pr-3 font-mono text-slate-800">
+                          {row.romSpanDeg !== null ? `${row.romSpanDeg}°` : "--"}
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-slate-700">
+                          {row.romMinDeg !== null && row.romMaxDeg !== null
+                            ? `${row.romMinDeg}° to ${row.romMaxDeg}°`
+                            : "--"}
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-slate-800">
+                          {row.painScore !== null ? `${row.painScore}/10` : "--"}
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-slate-800">
+                          {row.adherencePct !== null ? `${row.adherencePct}%` : "--"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <div className="mt-4 h-64 w-full" data-testid="progress-trend-chart">
                 <ResponsiveContainer width="100%" height={240}>
                   <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="deg" tick={{ fontSize: 11 }} unit="°" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#475569" }} />
+                    <YAxis yAxisId="deg" tick={{ fontSize: 11, fill: "#475569" }} unit="°" />
                     <YAxis
                       yAxisId="pain"
                       orientation="right"
                       domain={[0, 10]}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 11, fill: "#475569" }}
                     />
                     <Tooltip />
                     <Legend />
@@ -350,7 +414,7 @@ export function ProgressDashboardSection() {
                       type="monotone"
                       dataKey="romSpanDeg"
                       name="ROM Span (°)"
-                      stroke="#0369a1"
+                      stroke="#0f766e"
                       strokeWidth={2}
                       dot={{ r: 4 }}
                     />
@@ -359,7 +423,7 @@ export function ProgressDashboardSection() {
                       type="monotone"
                       dataKey="painScore"
                       name="Pain (0-10)"
-                      stroke="#e11d48"
+                      stroke="#be123c"
                       strokeWidth={2}
                       dot={{ r: 4 }}
                     />
@@ -408,8 +472,27 @@ export function ProgressDashboardSection() {
                       v{sess.plan_version_number}
                     </td>
                     <td className="py-2 pr-3 text-slate-800">
-                      {sess.completed_reps} / {sess.prescribed_reps} (
-                      {formatAdherence(sess.adherence_ratio)})
+                      <div>
+                        <span className="font-semibold text-slate-900">
+                          {sess.compliant_reps ?? sess.completed_reps} / {sess.prescribed_reps}
+                        </span>{" "}
+                        ({formatAdherence(sess.adherence_ratio)})
+                      </div>
+                      {((sess.out_of_range_reps ?? 0) > 0 || (sess.unverified_reps ?? 0) > 0) && (
+                        <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-medium">
+                          <span className="text-slate-600">{sess.completed_reps} detected</span>
+                          {(sess.out_of_range_reps ?? 0) > 0 && (
+                            <span className="text-rose-800">
+                              {sess.out_of_range_reps} out of range
+                            </span>
+                          )}
+                          {(sess.unverified_reps ?? 0) > 0 && (
+                            <span className="text-amber-800">
+                              {sess.unverified_reps} unverified
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2 pr-3 text-slate-800">
                       {sess.measured_rom_span_deg !== null
@@ -419,8 +502,8 @@ export function ProgressDashboardSection() {
                     <td className="py-2 pr-3 text-slate-800">
                       {sess.patient_pain_score !== null ? `${sess.patient_pain_score}/10` : "--"}
                       {sess.stopped_early && (
-                        <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-900">
-                          Stopped early
+                        <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                          Incomplete
                         </span>
                       )}
                     </td>
@@ -443,7 +526,7 @@ export function ProgressDashboardSection() {
                       <button
                         type="button"
                         onClick={() => setSelectedSessionId(sess.id)}
-                        className="mt-1 text-[11px] font-semibold text-sky-700 hover:underline"
+                        className="mt-1 text-[11px] font-semibold text-teal-700 hover:underline"
                       >
                         Inspect 4-Layer Evidence
                       </button>
@@ -487,7 +570,7 @@ export function ProgressDashboardSection() {
                 type="button"
                 disabled={inferenceMutation.isPending}
                 onClick={() => inferenceMutation.mutate(activeSession.id)}
-                className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+                className="rounded-md border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-50"
               >
                 {inferenceMutation.isPending ? "Running..." : "Run ONNX Model Inference"}
               </button>
@@ -506,8 +589,23 @@ export function ProgressDashboardSection() {
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 text-xs">
                 <p className="font-semibold text-emerald-950">1. Rule-Based Measured Movement</p>
                 <p className="mt-1 text-slate-700">
-                  Reps: {activeSession.completed_reps}/{activeSession.prescribed_reps} (
-                  {formatAdherence(activeSession.adherence_ratio)}) · ROM Span:{" "}
+                  Compliant Reps: {activeSession.compliant_reps ?? activeSession.completed_reps}/
+                  {activeSession.prescribed_reps} ({formatAdherence(activeSession.adherence_ratio)})
+                  {((activeSession.out_of_range_reps ?? 0) > 0 ||
+                    (activeSession.unverified_reps ?? 0) > 0) &&
+                    ` · ${activeSession.completed_reps} detected (` +
+                      [
+                        (activeSession.out_of_range_reps ?? 0) > 0
+                          ? `${activeSession.out_of_range_reps} out of range`
+                          : null,
+                        (activeSession.unverified_reps ?? 0) > 0
+                          ? `${activeSession.unverified_reps} unverified`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") +
+                      ")"}
+                  {" · "}ROM Span:{" "}
                   {activeSession.measured_rom_span_deg !== null
                     ? `${activeSession.measured_rom_span_deg}°`
                     : "unavailable"}{" "}
@@ -521,8 +619,8 @@ export function ProgressDashboardSection() {
                 </p>
               </div>
 
-              <div className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 text-xs">
-                <p className="font-semibold text-sky-950">
+              <div className="rounded-lg border border-teal-200 bg-teal-50/40 p-3 text-xs">
+                <p className="font-semibold text-teal-950">
                   2. Sequence Model Predictions (ONNX Runtime)
                 </p>
                 <p className="mt-1 font-mono text-[11px] text-slate-700">
@@ -638,7 +736,7 @@ export function ProgressDashboardSection() {
                       onClick={() =>
                         flagReviewMutation.mutate({ flagId: flag.id, status: "acknowledged" })
                       }
-                      className="rounded bg-sky-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-800"
+                      className="rounded bg-teal-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-800"
                     >
                       Acknowledge
                     </button>

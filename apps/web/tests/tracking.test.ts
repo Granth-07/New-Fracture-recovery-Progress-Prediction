@@ -398,4 +398,162 @@ describe("Side-on Wrist Flexion/Extension Geometry & Tracker", () => {
     expect(Math.abs((tsSeq.measuredRomMaxDeg ?? 0) - 16.0)).toBeLessThan(0.5);
     expect(Math.abs((tsSeq.measuredRomSpanDeg ?? 0) - 35.25)).toBeLessThan(0.5);
   });
+
+  it("reports per-joint visibility and framing status diagnostics accurately", () => {
+    const validRes = evalSyntheticAngle(15, { side: "right" });
+    expect(validRes.valid).toBe(true);
+    expect(validRes.jointStatus).toEqual({
+      elbow: "visible",
+      poseWrist: "visible",
+      handLandmarks: "visible",
+      wristAlignment: "aligned",
+      forearmProfile: "side_on_ok",
+    });
+
+    const missingPose = evaluateSideOnWristFrame({
+      poseLandmarks: [],
+      handLandmarksList: [],
+      frameWidth: 640,
+      frameHeight: 480,
+      affectedSide: "right",
+    });
+    expect(missingPose.valid).toBe(false);
+    expect(missingPose.qualityIssue).toBe("missing_pose_arm");
+    expect(missingPose.jointStatus?.elbow).toBe("missing");
+    expect(missingPose.jointStatus?.handLandmarks).toBe("missing");
+
+    const mismatch = makeSyntheticLandmarks({ angleDeg: 10, side: "right", wristGap: 0.25 });
+    const mismatchRes = evaluateSideOnWristFrame({
+      poseLandmarks: mismatch.poseLandmarks,
+      handLandmarksList: mismatch.handLandmarksList,
+      frameWidth: 640,
+      frameHeight: 640,
+      affectedSide: "right",
+    });
+    expect(mismatchRes.valid).toBe(false);
+    expect(mismatchRes.qualityIssue).toBe("hand_pose_mismatch");
+    expect(mismatchRes.jointStatus?.wristAlignment).toBe("mismatch");
+
+    const foreshortened = makeSyntheticLandmarks({ angleDeg: 10, side: "right", forearmLen: 0.03 });
+    const foreshortenedRes = evaluateSideOnWristFrame({
+      poseLandmarks: foreshortened.poseLandmarks,
+      handLandmarksList: foreshortened.handLandmarksList,
+      frameWidth: 640,
+      frameHeight: 640,
+      affectedSide: "right",
+    });
+    expect(foreshortenedRes.valid).toBe(false);
+    expect(foreshortenedRes.qualityIssue).toBe("foreshortened_view");
+    expect(foreshortenedRes.jointStatus?.forearmProfile).toBe("foreshortened");
+  });
+
+  it("latches out-of-range excursion per cycle, enforces instruction priority, and separates compliant vs detected reps", () => {
+    const tracker = new WristFlexExtTracker({
+      calibrationFramesNeeded: 10,
+      permittedRomMinDeg: -45,
+      permittedRomMaxDeg: 45,
+      targetReps: 2,
+      dropoutTriggerFrames: 2,
+      reacquireValidFrames: 3,
+      minPeakDwellFrames: 2,
+      minRepIntervalMs: 100,
+    });
+
+    let tMs = 0;
+    const dtMs = 33.33;
+    const calInit = tracker.startCalibration();
+    expect(calInit.instruction.priority).toBe("calibration_setup");
+
+    for (let i = 0; i < 10; i += 1) {
+      tracker.step(evalSyntheticAngle(0), tMs);
+      tMs += dtMs;
+    }
+
+    // Cycle 1: +35 deg then exceeds clinician limit to -74.7 deg, then returns to neutral (0 deg).
+    const stepAngles = (angles: number[]) => {
+      let lastSnap = tracker.getSnapshot();
+      for (const ang of angles) {
+        lastSnap = tracker.step(evalSyntheticAngle(ang), tMs);
+        tMs += dtMs;
+      }
+      return lastSnap;
+    };
+
+    stepAngles([15, 35, 35, 35, 35, 20, 0, 0, -25, -40]);
+    const exceededSnap = stepAngles([-65, -75, -75, -75]);
+    expect(exceededSnap.exceedsClinicianRom).toBe(true);
+    expect(exceededSnap.activeCycleExceededRom).toBe(true);
+    expect(exceededSnap.instruction.priority).toBe("stop_pause_rom");
+    expect(exceededSnap.instruction.title).toContain("exceeded clinician-permitted ROM");
+    expect(exceededSnap.instruction.title).not.toContain("Perform");
+
+    // Finish returning to neutral: total cycle count = 1, compliant = 0, out-of-range = 1.
+    const afterCycle1 = stepAngles([-55, -35, -15, 0, 0, 0, 0, 0, 0, 0]);
+    expect(afterCycle1.repCount).toBe(1);
+    expect(afterCycle1.compliantRepCount).toBe(0);
+    expect(afterCycle1.outOfRangeRepCount).toBe(1);
+    expect(afterCycle1.lastRepCompliant).toBe(false);
+    expect(afterCycle1.activeCycleExceededRom).toBe(false);
+    expect(afterCycle1.exceedsClinicianRom).toBe(false);
+
+    // Next 2 cycles remain strictly within [-45, +45] -> reaches targetReps=2 -> completion priority!
+    stepAngles([25, 35, 35, 35, 35, 15, 0, 0, -25, -35, -35, -35, -35, -15, 0, 0, 0, 0, 0, 0]);
+    stepAngles([25, 35, 35, 35, 35, 15, 0, 0, -25, -35, -35, -35, -35, -15, 0, 0, 0, 0, 0, 0]);
+    const doneSnap = tracker.getSnapshot();
+    expect(doneSnap.repCount).toBe(3);
+    expect(doneSnap.compliantRepCount).toBe(2);
+    expect(doneSnap.outOfRangeRepCount).toBe(1);
+    expect(doneSnap.lastRepCompliant).toBe(true);
+    expect(doneSnap.instruction.priority).toBe("completion");
+
+    // Even after hitting target reps, if angle crosses -60 deg, ROM warning overrides completion!
+    const postTargetExceed = stepAngles([-50, -60, -60, -60, -60]);
+    expect(postTargetExceed.instruction.priority).toBe("stop_pause_rom");
+
+    // If landmarks drop out while out-of-range, tracking_quality overrides stale ROM angle safely.
+    const dropped = evaluateSideOnWristFrame({
+      poseLandmarks: [],
+      handLandmarksList: [],
+      frameWidth: 640,
+      frameHeight: 480,
+      affectedSide: "right",
+    });
+    tracker.step(dropped, tMs);
+    tMs += dtMs;
+    const dropSnap = tracker.step(dropped, tMs);
+    expect(dropSnap.state).toBe("paused_dropout");
+    expect(dropSnap.instruction.priority).toBe("tracking_quality");
+    expect(dropSnap.exceedsClinicianRom).toBe(false);
+  });
+
+  it("enforces clinician-permitted ROM priority in single-direction flexion_only and extension_only modes", () => {
+    const flexTracker = new WristFlexExtTracker({
+      cycleMode: "flexion_only",
+      calibrationFramesNeeded: 8,
+      permittedRomMinDeg: 0,
+      permittedRomMaxDeg: 40,
+      minPeakDwellFrames: 2,
+    });
+    let tMs = 0;
+    const dtMs = 33.33;
+    flexTracker.startCalibration();
+    for (let i = 0; i < 8; i += 1) {
+      flexTracker.step(evalSyntheticAngle(0), tMs);
+      tMs += dtMs;
+    }
+    for (const deg of [25, 35, 48, 52, 52, 52]) {
+      flexTracker.step(evalSyntheticAngle(deg), tMs);
+      tMs += dtMs;
+    }
+    const flexWarn = flexTracker.getSnapshot();
+    expect(flexWarn.exceedsClinicianRom).toBe(true);
+    expect(flexWarn.instruction.priority).toBe("stop_pause_rom");
+    for (const deg of [20, 0, 0, 0, 0, 0, 0, 0, 0]) {
+      flexTracker.step(evalSyntheticAngle(deg), tMs);
+      tMs += dtMs;
+    }
+    expect(flexTracker.getSnapshot().repCount).toBe(1);
+    expect(flexTracker.getSnapshot().compliantRepCount).toBe(0);
+    expect(flexTracker.getSnapshot().outOfRangeRepCount).toBe(1);
+  });
 });

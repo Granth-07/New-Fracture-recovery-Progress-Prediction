@@ -441,7 +441,7 @@ def test_session_validation_permissions_idempotency_baseline_flags_and_restart_p
                         "peak_extension_deg": -amplitude_deg,
                         "within_clinician_rom": amplitude_deg <= 35.0,
                     }
-                    for r in range(min(reps, 5))
+                    for r in range(reps)
                 ],
             }
             comp1 = p1.post(
@@ -580,3 +580,422 @@ def test_session_validation_permissions_idempotency_baseline_flags_and_restart_p
         assert persisted_trend["baseline_status"] == "established"
         assert persisted_trend["comparable_session_count"] == 5
         assert persisted_trend["excluded_session_count"] == 2
+
+
+def test_sequence_upload_accepts_extrapolated_off_frame_pose_landmarks(tmp_path: Path) -> None:
+    """Seated webcam PoseLandmarker predicts lower-body coordinates beyond [0, 1.25]."""
+    _, app, case_id, active_plan = _setup_active_plan_fixture(tmp_path)
+    flex_item = next(
+        item
+        for item in active_plan["exercises"]
+        if item["exercise_slug"] == "wrist_flexion_extension"
+    )
+    with TestClient(app) as p1:
+        p1_csrf = login(p1, "patient1.p7@test.local", "PatientPass123!")
+        sess = p1.post(
+            "/api/v1/sessions",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "case_id": case_id,
+                "plan_id": active_plan["id"],
+                "plan_version_number": active_plan["version_number"],
+                "plan_exercise_id": flex_item["id"],
+                "affected_side": "right",
+                "capture_protocol": "side_on_sagittal_v1",
+                "input_source": "live_webcam",
+            },
+        )
+        assert sess.status_code == 201
+        sess_id = sess.json()["id"]
+
+        payload = _make_sequence_payload(frame_count=12, amplitude_deg=20.0, side="right")
+        # Simulate extrapolated knee/ankle keypoints far below seated webcam crop (y=2.45)
+        for pose in payload["pose_landmarks"]:
+            if pose is not None:
+                pose[25]["y"] = 2.45
+                pose[28]["y"] = 3.15
+                pose[28]["x"] = -0.45
+
+        seq_res = p1.post(
+            f"/api/v1/sessions/{sess_id}/sequence",
+            headers={"X-CSRF-Token": p1_csrf},
+            json=payload,
+        )
+        assert seq_res.status_code == 200, seq_res.text
+
+        # Wildly out-of-range adversarial payloads (>10.0) are still rejected with 422
+        payload["pose_landmarks"][0][28]["y"] = 50.0
+        bad_res = p1.post(
+            f"/api/v1/sessions/{sess_id}/sequence",
+            headers={"X-CSRF-Token": p1_csrf},
+            json=payload,
+        )
+        assert bad_res.status_code == 422
+
+
+def test_out_of_range_reps_are_flagged_and_excluded_from_adherence(tmp_path: Path) -> None:
+    """Out-of-range cycles preserve data and flag reps without crediting plan adherence."""
+    _, app, case_id, active_plan = _setup_active_plan_fixture(tmp_path)
+    # Fixture active_plan permits [-35.0, +35.0] and prescribes 1 set x 10 reps.
+    flex_item = next(
+        item
+        for item in active_plan["exercises"]
+        if item["exercise_slug"] == "wrist_flexion_extension"
+    )
+    with TestClient(app) as p1:
+        p1_csrf = login(p1, "patient1.p7@test.local", "PatientPass123!")
+        sess = p1.post(
+            "/api/v1/sessions",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "case_id": case_id,
+                "plan_id": active_plan["id"],
+                "plan_version_number": active_plan["version_number"],
+                "plan_exercise_id": flex_item["id"],
+                "affected_side": "right",
+                "capture_protocol": "side_on_sagittal_v1",
+                "input_source": "live_webcam",
+                "idempotency_key": "incomplete-rom-check",
+            },
+        )
+        assert sess.status_code == 201
+        sess_id = sess.json()["id"]
+
+        seq_payload = _make_sequence_payload(frame_count=24, amplitude_deg=30.0, side="right")
+        assert (
+            p1.post(
+                f"/api/v1/sessions/{sess_id}/sequence",
+                headers={"X-CSRF-Token": p1_csrf},
+                json=seq_payload,
+            ).status_code
+            == 200
+        )
+
+        # 6 detected cycles: 4 within [-35, +35], 2 exceeding (-74.7 deg),
+        # with one out-of-range rep misreported as within_clinician_rom=True.
+        rep_events = [
+            {
+                "rep_index": i + 1,
+                "started_ms": i * 2000,
+                "ended_ms": (i + 1) * 2000,
+                "peak_flexion_deg": 28.0,
+                "peak_extension_deg": -74.7 if i >= 4 else -28.0,
+                "within_clinician_rom": True if i == 4 else (i < 4),
+            }
+            for i in range(6)
+        ]
+        comp_res = p1.post(
+            f"/api/v1/sessions/{sess_id}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 6,
+                "measured_rom_min_deg": -74.7,
+                "measured_rom_max_deg": 28.0,
+                "calibration_neutral_deg": 0.0,
+                "calibration_std_deg": 1.0,
+                "patient_pain_score": 3,
+                "stopped_early": True,
+                "stop_reason": "Paused after exceeding clinician ROM boundary",
+                "rep_events": rep_events,
+            },
+        )
+        assert comp_res.status_code == 200
+        body = comp_res.json()
+        assert body["stopped_early"] is True
+        assert body["completed_reps"] == 6
+        assert body["compliant_reps"] == 4
+        assert body["out_of_range_reps"] == 2
+        assert body["unverified_reps"] == 0
+        # Only the 4 compliant reps count toward the 10-rep plan (0.4), NOT 6/10 (0.6).
+        assert body["adherence_ratio"] == 0.4
+        assert body["rep_events"][4]["within_clinician_rom"] is False
+        assert body["rep_events"][4]["compliance_status"] == "verified_outside_rom"
+        assert body["rep_events"][5]["within_clinician_rom"] is False
+        assert body["rep_events"][5]["compliance_status"] == "verified_outside_rom"
+        assert any(f["flag_code"] == "rom_exceeded_clinician_limit" for f in body["flags"])
+
+
+def test_rep_compliance_three_states_and_event_validation(tmp_path: Path) -> None:
+    """Verify missing peaks, fewer events, duplicates, mixed states, and full valid reps."""
+    _, app, case_id, active_plan = _setup_active_plan_fixture(tmp_path)
+    # Active plan permits [-35.0, +35.0] and prescribes 1 set x 10 reps.
+    flex_item = next(
+        item
+        for item in active_plan["exercises"]
+        if item["exercise_slug"] == "wrist_flexion_extension"
+    )
+    with TestClient(app) as p1:
+        p1_csrf = login(p1, "patient1.p7@test.local", "PatientPass123!")
+
+        def start_and_upload(idem_key: str) -> str:
+            res = p1.post(
+                "/api/v1/sessions",
+                headers={"X-CSRF-Token": p1_csrf},
+                json={
+                    "case_id": case_id,
+                    "plan_id": active_plan["id"],
+                    "plan_version_number": active_plan["version_number"],
+                    "plan_exercise_id": flex_item["id"],
+                    "affected_side": "right",
+                    "capture_protocol": "side_on_sagittal_v1",
+                    "input_source": "live_webcam",
+                    "idempotency_key": idem_key,
+                },
+            )
+            assert res.status_code == 201
+            sid = res.json()["id"]
+            up = p1.post(
+                f"/api/v1/sessions/{sid}/sequence",
+                headers={"X-CSRF-Token": p1_csrf},
+                json=_make_sequence_payload(frame_count=16, amplitude_deg=25.0, side="right"),
+            )
+            assert up.status_code == 200
+            return sid
+
+        # 1. Duplicate repetition indices and event counts > completed_reps -> 422
+        sid_val = start_and_upload("val-dup-count")
+        dup_res = p1.post(
+            f"/api/v1/sessions/{sid_val}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 2,
+                "measured_rom_min_deg": -25.0,
+                "measured_rom_max_deg": 25.0,
+                "patient_pain_score": 1,
+                "rep_events": [
+                    {
+                        "rep_index": 1,
+                        "started_ms": 0,
+                        "ended_ms": 1000,
+                        "peak_flexion_deg": 25.0,
+                        "peak_extension_deg": -25.0,
+                        "within_clinician_rom": True,
+                    },
+                    {
+                        "rep_index": 1,
+                        "started_ms": 1000,
+                        "ended_ms": 2000,
+                        "peak_flexion_deg": 25.0,
+                        "peak_extension_deg": -25.0,
+                        "within_clinician_rom": True,
+                    },
+                ],
+            },
+        )
+        assert dup_res.status_code == 422
+
+        too_many_res = p1.post(
+            f"/api/v1/sessions/{sid_val}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 1,
+                "measured_rom_min_deg": -25.0,
+                "measured_rom_max_deg": 25.0,
+                "patient_pain_score": 1,
+                "rep_events": [
+                    {
+                        "rep_index": 1,
+                        "started_ms": 0,
+                        "ended_ms": 1000,
+                        "peak_flexion_deg": 25.0,
+                        "peak_extension_deg": -25.0,
+                        "within_clinician_rom": True,
+                    },
+                    {
+                        "rep_index": 2,
+                        "started_ms": 1000,
+                        "ended_ms": 2000,
+                        "peak_flexion_deg": 25.0,
+                        "peak_extension_deg": -25.0,
+                        "within_clinician_rom": True,
+                    },
+                ],
+            },
+        )
+        assert too_many_res.status_code == 422
+
+        # 2. Missing peak angles: neither credited as compliant NOR flagged out of range
+        sid_missing_peaks = start_and_upload("missing-peaks")
+        res_missing = p1.post(
+            f"/api/v1/sessions/{sid_missing_peaks}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 2,
+                "measured_rom_min_deg": -25.0,
+                "measured_rom_max_deg": 25.0,
+                "patient_pain_score": 1,
+                "stopped_early": True,
+                "rep_events": [
+                    {
+                        "rep_index": 1,
+                        "started_ms": 0,
+                        "ended_ms": 1500,
+                        "peak_flexion_deg": 25.0,
+                        "peak_extension_deg": None,
+                        "within_clinician_rom": True,
+                    },
+                    {
+                        "rep_index": 2,
+                        "started_ms": 1500,
+                        "ended_ms": 3000,
+                        "peak_flexion_deg": None,
+                        "peak_extension_deg": None,
+                        "within_clinician_rom": True,
+                    },
+                ],
+            },
+        )
+        assert res_missing.status_code == 200
+        body_missing = res_missing.json()
+        assert body_missing["completed_reps"] == 2
+        assert body_missing["compliant_reps"] == 0
+        assert body_missing["out_of_range_reps"] == 0
+        assert body_missing["unverified_reps"] == 2
+        assert body_missing["adherence_ratio"] == 0.0
+        assert [e["compliance_status"] for e in body_missing["rep_events"]] == [
+            "unverified",
+            "unverified",
+        ]
+        assert not any(
+            f["flag_code"] == "rom_exceeded_clinician_limit" for f in body_missing["flags"]
+        )
+
+        # Verify read-back via GET preserves unverified status cleanly without re-labeling
+        fetched_missing = p1.get(f"/api/v1/sessions/{sid_missing_peaks}").json()
+        assert fetched_missing["unverified_reps"] == 2
+        assert fetched_missing["out_of_range_reps"] == 0
+        assert fetched_missing["compliant_reps"] == 0
+
+        # 3. Fewer events than reported repetitions (completed=10, only 4 valid events)
+        sid_fewer = start_and_upload("fewer-events")
+        res_fewer = p1.post(
+            f"/api/v1/sessions/{sid_fewer}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 10,
+                "measured_rom_min_deg": -28.0,
+                "measured_rom_max_deg": 28.0,
+                "patient_pain_score": 1,
+                "rep_events": [
+                    {
+                        "rep_index": i + 1,
+                        "started_ms": i * 1500,
+                        "ended_ms": (i + 1) * 1500,
+                        "peak_flexion_deg": 28.0,
+                        "peak_extension_deg": -28.0,
+                        "within_clinician_rom": True,
+                    }
+                    for i in range(4)
+                ],
+            },
+        )
+        assert res_fewer.status_code == 200
+        body_fewer = res_fewer.json()
+        assert body_fewer["completed_reps"] == 10
+        assert body_fewer["compliant_reps"] == 4
+        assert body_fewer["out_of_range_reps"] == 0
+        assert body_fewer["unverified_reps"] == 6
+        assert body_fewer["adherence_ratio"] == 0.4
+
+        # 4. Mixed compliant (3), out-of-range (2), missing-angle unverified (1), missing events (2)
+        sid_mixed = start_and_upload("mixed-states")
+        res_mixed = p1.post(
+            f"/api/v1/sessions/{sid_mixed}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 8,
+                "measured_rom_min_deg": -74.7,
+                "measured_rom_max_deg": 28.0,
+                "patient_pain_score": 2,
+                "stopped_early": True,
+                "rep_events": [
+                    *[
+                        {
+                            "rep_index": i + 1,
+                            "started_ms": i * 1500,
+                            "ended_ms": (i + 1) * 1500,
+                            "peak_flexion_deg": 26.0,
+                            "peak_extension_deg": -26.0,
+                            "within_clinician_rom": True,
+                        }
+                        for i in range(3)
+                    ],
+                    {
+                        "rep_index": 4,
+                        "started_ms": 4500,
+                        "ended_ms": 6000,
+                        "peak_flexion_deg": 26.0,
+                        "peak_extension_deg": -74.7,
+                        "within_clinician_rom": True,  # server overrides to verified_outside_rom
+                    },
+                    {
+                        "rep_index": 5,
+                        "started_ms": 6000,
+                        "ended_ms": 7500,
+                        "peak_flexion_deg": 26.0,
+                        "peak_extension_deg": -50.0,
+                        "within_clinician_rom": False,
+                    },
+                    {
+                        "rep_index": 6,
+                        "started_ms": 7500,
+                        "ended_ms": 9000,
+                        "peak_flexion_deg": 26.0,
+                        "peak_extension_deg": None,  # unverified
+                        "within_clinician_rom": True,
+                    },
+                ],
+            },
+        )
+        assert res_mixed.status_code == 200
+        body_mixed = res_mixed.json()
+        assert body_mixed["completed_reps"] == 8
+        assert body_mixed["compliant_reps"] == 3
+        assert body_mixed["out_of_range_reps"] == 2
+        assert body_mixed["unverified_reps"] == 3  # 1 missing peak + 2 missing events
+        assert body_mixed["adherence_ratio"] == 0.3
+        assert [e["compliance_status"] for e in body_mixed["rep_events"]] == [
+            "verified_within_rom",
+            "verified_within_rom",
+            "verified_within_rom",
+            "verified_outside_rom",
+            "verified_outside_rom",
+            "unverified",
+        ]
+        rom_flags = [
+            f for f in body_mixed["flags"] if f["flag_code"] == "rom_exceeded_clinician_limit"
+        ]
+        assert len(rom_flags) == 1
+        assert "2/8 repetition(s)" in rom_flags[0]["evidence_summary"]
+
+        # 5. Fully recorded valid repetitions -> full adherence 1.0
+        sid_full = start_and_upload("full-valid")
+        res_full = p1.post(
+            f"/api/v1/sessions/{sid_full}/complete",
+            headers={"X-CSRF-Token": p1_csrf},
+            json={
+                "completed_reps": 10,
+                "measured_rom_min_deg": -28.0,
+                "measured_rom_max_deg": 28.0,
+                "patient_pain_score": 1,
+                "rep_events": [
+                    {
+                        "rep_index": i + 1,
+                        "started_ms": i * 1500,
+                        "ended_ms": (i + 1) * 1500,
+                        "peak_flexion_deg": 28.0,
+                        "peak_extension_deg": -28.0,
+                        "within_clinician_rom": True,
+                    }
+                    for i in range(10)
+                ],
+            },
+        )
+        assert res_full.status_code == 200
+        body_full = res_full.json()
+        assert body_full["completed_reps"] == 10
+        assert body_full["compliant_reps"] == 10
+        assert body_full["out_of_range_reps"] == 0
+        assert body_full["unverified_reps"] == 0
+        assert body_full["adherence_ratio"] == 1.0
+        assert all(e["compliance_status"] == "verified_within_rom" for e in body_full["rep_events"])

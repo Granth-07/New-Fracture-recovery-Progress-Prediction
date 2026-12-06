@@ -16,6 +16,7 @@ import {
   WristFlexExtTracker,
   type AnatomicalSide,
   type CycleMode,
+  type JointFramingStatus,
   type TrackerSnapshot,
   type WristLandmarkerBundle,
   type WristOverlayPoints,
@@ -36,10 +37,236 @@ export interface WristTrackerPanelProps {
   restrictions?: string | null;
   stopInstructions?: string | null;
   isNonClinicalHarness?: boolean;
+  maxSequenceFrames?: number;
   onClose?: () => void;
 }
 
 type SourceMode = "idle" | "webcam" | "video_replay";
+type RecordingStatus =
+  "idle" | "setup_calibrating" | "recording" | "paused_manual" | "paused_limit_reached";
+
+interface PrioritizedInstruction {
+  priority:
+    | "stop_pause_rom"
+    | "tracking_quality"
+    | "calibration_setup"
+    | "exercise_guidance"
+    | "completion";
+  severity: "danger" | "warning" | "info" | "success" | "neutral";
+  title: string;
+  detail: string;
+}
+
+function InstructionStatusIcon({ severity }: { severity: PrioritizedInstruction["severity"] }) {
+  if (severity === "danger") {
+    return (
+      <svg
+        className="h-5 w-5 shrink-0 text-rose-700"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fillRule="evenodd"
+          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  if (severity === "warning") {
+    return (
+      <svg
+        className="h-5 w-5 shrink-0 text-amber-700"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fillRule="evenodd"
+          d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 6a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 6Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  if (severity === "success") {
+    return (
+      <svg
+        className="h-5 w-5 shrink-0 text-emerald-700"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fillRule="evenodd"
+          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="h-5 w-5 shrink-0 text-teal-700"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
+function JointBadgeIcon({ kind }: { kind: "ok" | "warn" | "error" | "pending" }) {
+  if (kind === "ok") {
+    return (
+      <svg
+        className="h-3.5 w-3.5 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fillRule="evenodd"
+          d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  if (kind === "warn") {
+    return (
+      <svg
+        className="h-3.5 w-3.5 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fillRule="evenodd"
+          d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 6a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 6Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  if (kind === "error") {
+    return (
+      <svg
+        className="h-3.5 w-3.5 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fillRule="evenodd"
+          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="h-3.5 w-3.5 shrink-0"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
+interface PerfTelemetry {
+  delegate: "GPU" | "CPU" | "unloaded";
+  cameraFps: number;
+  processingFps: number;
+  handDetectMs: number | null;
+  poseDetectMs: number | null;
+  renderMs: number | null;
+  droppedStaleFrames: number;
+}
+
+const DEFAULT_MAX_SEQUENCE_FRAMES = 7200;
+
+function pushTimestampComputeFps(windowArr: number[], nowMs: number, maxSamples = 20): number {
+  windowArr.push(nowMs);
+  while (windowArr.length > maxSamples) {
+    windowArr.shift();
+  }
+  if (windowArr.length < 2) {
+    return 0;
+  }
+  const elapsedMs = windowArr[windowArr.length - 1] - windowArr[0];
+  if (elapsedMs <= 0) {
+    return 0;
+  }
+  return Math.round(((windowArr.length - 1) * 1000) / elapsedMs);
+}
+
+function jointStatusBadge(
+  label: string,
+  state:
+    | "visible"
+    | "aligned"
+    | "side_on_ok"
+    | "low_visibility"
+    | "mismatch"
+    | "foreshortened"
+    | "missing"
+    | "unknown",
+): {
+  label: string;
+  text: string;
+  className: string;
+  iconKind: "ok" | "warn" | "error" | "pending";
+} {
+  if (state === "visible" || state === "aligned" || state === "side_on_ok") {
+    return {
+      label,
+      text: state === "aligned" ? "Aligned" : state === "side_on_ok" ? "Side-on OK" : "Visible",
+      className: "border-emerald-200 bg-emerald-50 text-emerald-900",
+      iconKind: "ok",
+    };
+  }
+  if (state === "low_visibility" || state === "mismatch" || state === "foreshortened") {
+    return {
+      label,
+      text:
+        state === "low_visibility"
+          ? "Low visibility"
+          : state === "mismatch"
+            ? "Hand/Wrist mismatch"
+            : "Foreshortened",
+      className: "border-amber-200 bg-amber-50 text-amber-900",
+      iconKind: "warn",
+    };
+  }
+  if (state === "missing") {
+    return {
+      label,
+      text: "Missing",
+      className: "border-rose-200 bg-rose-50 text-rose-900",
+      iconKind: "error",
+    };
+  }
+  return {
+    label,
+    text: "Pending",
+    className: "border-slate-200 bg-slate-50 text-slate-600",
+    iconKind: "pending",
+  };
+}
 
 function stateBadgeStyle(state: TrackerSnapshot["state"]): string {
   switch (state) {
@@ -52,7 +279,7 @@ function stateBadgeStyle(state: TrackerSnapshot["state"]): string {
     case "calibration_rejected":
       return "border-rose-300 bg-rose-50 text-rose-900";
     case "calibrating":
-      return "border-sky-300 bg-sky-50 text-sky-900";
+      return "border-teal-300 bg-teal-50 text-teal-900";
     default:
       return "border-slate-300 bg-slate-100 text-slate-800";
   }
@@ -138,8 +365,10 @@ export function WristTrackerPanel({
   restrictions = null,
   stopInstructions = null,
   isNonClinicalHarness = false,
+  maxSequenceFrames = DEFAULT_MAX_SEQUENCE_FRAMES,
   onClose,
 }: WristTrackerPanelProps) {
+  const sequenceFrameLimit = Math.max(10, maxSequenceFrames);
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const debugMode = searchParams.get("debug") === "1";
@@ -151,6 +380,18 @@ export function WristTrackerPanel({
   const [inputMirrored, setInputMirrored] = useState(false);
   const [cycleMode, setCycleMode] = useState<CycleMode>("bidirectional");
   const [sourceMode, setSourceMode] = useState<SourceMode>("idle");
+  const [recordingStatus, setRecordingStatus] = useState<RecordingStatus>("idle");
+  const [capturedFrameCount, setCapturedFrameCount] = useState(0);
+  const [jointStatus, setJointStatus] = useState<JointFramingStatus | null>(null);
+  const [perfTelemetry, setPerfTelemetry] = useState<PerfTelemetry>({
+    delegate: "unloaded",
+    cameraFps: 0,
+    processingFps: 0,
+    handDetectMs: null,
+    poseDetectMs: null,
+    renderMs: null,
+    droppedStaleFrames: 0,
+  });
   const [modelStatus, setModelStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [replayFileName, setReplayFileName] = useState<string | null>(null);
@@ -165,6 +406,7 @@ export function WristTrackerPanel({
       permittedRomMinDeg,
       permittedRomMaxDeg,
       cycleMode,
+      targetReps: targetTotalReps,
     }),
   );
   const [snapshot, setSnapshot] = useState<TrackerSnapshot>(() => trackerRef.current.getSnapshot());
@@ -175,7 +417,24 @@ export function WristTrackerPanel({
   const replayUrlRef = useRef<string | null>(null);
   const landmarkersRef = useRef<WristLandmarkerBundle | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const rvfcIdRef = useRef<number | null>(null);
   const isRunningRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const lastSourceKindRef = useRef<"webcam" | "video_replay">("webcam");
+  const recordingStatusRef = useRef<RecordingStatus>("idle");
+  const cameraFrameTimesRef = useRef<number[]>([]);
+  const processingFrameTimesRef = useRef<number[]>([]);
+  const cameraFrameSeqRef = useRef<number>(0);
+  const lastProcessedCameraSeqRef = useRef<number>(-1);
+  const perfRef = useRef<PerfTelemetry>({
+    delegate: "unloaded",
+    cameraFps: 0,
+    processingFps: 0,
+    handDetectMs: null,
+    poseDetectMs: null,
+    renderMs: null,
+    droppedStaleFrames: 0,
+  });
   const lastVideoTimeRef = useRef<number>(-1);
   const lastMpTimestampRef = useRef<number>(0);
   const lastUiSyncRef = useRef<number>(0);
@@ -231,6 +490,7 @@ export function WristTrackerPanel({
     activeRepStartMsRef.current = 0;
     activeRepMinDegRef.current = null;
     activeRepMaxDegRef.current = null;
+    setCapturedFrameCount(0);
     sessionIdempotencyKeyRef.current =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
@@ -250,10 +510,11 @@ export function WristTrackerPanel({
       permittedRomMinDeg,
       permittedRomMaxDeg,
       cycleMode,
+      targetReps: targetTotalReps,
     });
     trackerRef.current = next;
     setSnapshot(next.getSnapshot());
-  }, [permittedRomMinDeg, permittedRomMaxDeg, cycleMode]);
+  }, [permittedRomMinDeg, permittedRomMaxDeg, cycleMode, targetTotalReps]);
 
   useEffect(() => {
     rebuildTracker();
@@ -261,9 +522,24 @@ export function WristTrackerPanel({
 
   const releaseMediaAndLoop = useCallback(() => {
     isRunningRef.current = false;
+    inFlightRef.current = false;
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
+    }
+    const videoEl = videoRef.current;
+    if (
+      videoEl &&
+      rvfcIdRef.current !== null &&
+      "cancelVideoFrameCallback" in videoEl &&
+      typeof videoEl.cancelVideoFrameCallback === "function"
+    ) {
+      try {
+        videoEl.cancelVideoFrameCallback(rvfcIdRef.current);
+      } catch {
+        // Ignore stubbed environments
+      }
+      rvfcIdRef.current = null;
     }
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
@@ -296,6 +572,10 @@ export function WristTrackerPanel({
       ctx?.clearRect(0, 0, canvas.width, canvas.height);
     }
     lastVideoTimeRef.current = -1;
+    cameraFrameSeqRef.current = 0;
+    lastProcessedCameraSeqRef.current = -1;
+    cameraFrameTimesRef.current = [];
+    processingFrameTimesRef.current = [];
     setSourceMode("idle");
   }, []);
 
@@ -312,12 +592,21 @@ export function WristTrackerPanel({
 
   const ensureLandmarkers = useCallback(async (): Promise<WristLandmarkerBundle> => {
     if (landmarkersRef.current) {
+      perfRef.current = {
+        ...perfRef.current,
+        delegate: landmarkersRef.current.delegate,
+      };
       return landmarkersRef.current;
     }
     setModelStatus("loading");
     try {
       const bundle = await createWristLandmarkers();
       landmarkersRef.current = bundle;
+      perfRef.current = {
+        ...perfRef.current,
+        delegate: bundle.delegate,
+      };
+      setPerfTelemetry({ ...perfRef.current });
       setModelStatus("ready");
       return bundle;
     } catch (err) {
@@ -328,54 +617,125 @@ export function WristTrackerPanel({
   }, []);
 
   const syncUiIfNeeded = useCallback(
-    (next: TrackerSnapshot, prev: TrackerSnapshot, nowMs: number) => {
+    (
+      next: TrackerSnapshot,
+      prev: TrackerSnapshot,
+      nowMs: number,
+      nextJointStatus: JointFramingStatus | null,
+      frameCount: number,
+    ) => {
       const discreteChange =
         next.state !== prev.state ||
         next.repCount !== prev.repCount ||
+        next.compliantRepCount !== prev.compliantRepCount ||
+        next.outOfRangeRepCount !== prev.outOfRangeRepCount ||
         next.qualityIssue !== prev.qualityIssue ||
         next.exceedsClinicianRom !== prev.exceedsClinicianRom ||
+        next.instruction.priority !== prev.instruction.priority ||
+        next.instruction.title !== prev.instruction.title ||
         next.state === "calibrating";
       if (discreteChange || nowMs - lastUiSyncRef.current >= 120) {
         lastUiSyncRef.current = nowMs;
         setSnapshot(next);
+        setJointStatus(nextJointStatus);
+        setCapturedFrameCount(frameCount);
+        setPerfTelemetry({ ...perfRef.current });
       }
     },
     [],
   );
 
   const runTrackingLoop = useCallback(() => {
+    const video = videoRef.current;
+    const hasRvfc = Boolean(
+      video &&
+      "requestVideoFrameCallback" in video &&
+      typeof video.requestVideoFrameCallback === "function",
+    );
+
+    if (video && hasRvfc && typeof video.requestVideoFrameCallback === "function") {
+      const onVideoFrame = (nowMs: number) => {
+        if (!isRunningRef.current) {
+          return;
+        }
+        cameraFrameSeqRef.current += 1;
+        const camFps = pushTimestampComputeFps(cameraFrameTimesRef.current, nowMs, 30);
+        if (inFlightRef.current) {
+          perfRef.current.droppedStaleFrames += 1;
+        }
+        perfRef.current.cameraFps = camFps;
+        rvfcIdRef.current = video.requestVideoFrameCallback(onVideoFrame);
+      };
+      rvfcIdRef.current = video.requestVideoFrameCallback(onVideoFrame);
+    }
+
     const stepFrame = () => {
       if (!isRunningRef.current) {
         return;
       }
-      const video = videoRef.current;
+      const activeVideo = videoRef.current;
       const canvas = canvasRef.current;
       const bundle = landmarkersRef.current;
       const side = selectedSideRef.current;
 
+      const hasNewFrame =
+        activeVideo &&
+        !activeVideo.paused &&
+        !activeVideo.ended &&
+        activeVideo.readyState >= 2 &&
+        activeVideo.videoWidth > 0 &&
+        activeVideo.videoHeight > 0 &&
+        (hasRvfc
+          ? cameraFrameSeqRef.current > lastProcessedCameraSeqRef.current ||
+            activeVideo.currentTime !== lastVideoTimeRef.current
+          : activeVideo.currentTime !== lastVideoTimeRef.current);
+
       if (
-        video &&
+        activeVideo &&
         bundle &&
         (side === "left" || side === "right") &&
-        video.readyState >= 2 &&
-        video.videoWidth > 0 &&
-        video.videoHeight > 0
+        hasNewFrame &&
+        !inFlightRef.current
       ) {
-        const videoTime = video.currentTime;
-        if (videoTime !== lastVideoTimeRef.current && !video.paused && !video.ended) {
-          lastVideoTimeRef.current = videoTime;
+        inFlightRef.current = true;
+        try {
+          if (hasRvfc) {
+            const missed = Math.max(
+              0,
+              cameraFrameSeqRef.current - lastProcessedCameraSeqRef.current - 1,
+            );
+            if (missed > 0) {
+              perfRef.current.droppedStaleFrames += missed;
+            }
+            lastProcessedCameraSeqRef.current = cameraFrameSeqRef.current;
+          }
+          lastVideoTimeRef.current = activeVideo.currentTime;
+
           const nowMs = performance.now();
+          if (!hasRvfc) {
+            perfRef.current.cameraFps = pushTimestampComputeFps(
+              cameraFrameTimesRef.current,
+              nowMs,
+              20,
+            );
+          }
+
           const mpTs = Math.max(lastMpTimestampRef.current + 1, Math.round(nowMs));
           lastMpTimestampRef.current = mpTs;
 
-          const handResult = bundle.handLandmarker.detectForVideo(video, mpTs);
-          const poseResult = bundle.poseLandmarker.detectForVideo(video, mpTs);
+          const tHand0 = performance.now();
+          const handResult = bundle.handLandmarker.detectForVideo(activeVideo, mpTs);
+          const handDetectMs = Number((performance.now() - tHand0).toFixed(2));
+
+          const tPose0 = performance.now();
+          const poseResult = bundle.poseLandmarker.detectForVideo(activeVideo, mpTs);
+          const poseDetectMs = Number((performance.now() - tPose0).toFixed(2));
 
           const frameEval = evaluateSideOnWristFrame({
             poseLandmarks: poseResult.landmarks?.[0] ?? null,
             handLandmarksList: handResult.landmarks ?? [],
-            frameWidth: video.videoWidth,
-            frameHeight: video.videoHeight,
+            frameWidth: activeVideo.videoWidth,
+            frameHeight: activeVideo.videoHeight,
             affectedSide: side,
             inputMirrored: inputMirroredRef.current,
           });
@@ -383,9 +743,27 @@ export function WristTrackerPanel({
           const prevSnap = trackerRef.current.getSnapshot();
           const nextSnap = trackerRef.current.step(frameEval, nowMs);
 
-          // Record bounded landmarks & rep events strictly in refs (never per-frame React state).
+          // Separate positioning/calibration from active exercise recording.
+          // Active timeline begins at t=0ms on transition out of calibration.
+          if (
+            recordingStatusRef.current === "setup_calibrating" &&
+            nextSnap.state !== "calibrating" &&
+            nextSnap.state !== "calibration_rejected" &&
+            nextSnap.state !== "idle"
+          ) {
+            recordingStatusRef.current = "recording";
+            setRecordingStatus("recording");
+            recordedSequenceRef.current.startNowMs = nowMs;
+            activeRepStartMsRef.current = 0;
+            activeRepMinDegRef.current = null;
+            activeRepMaxDegRef.current = null;
+            repEventsRef.current = [];
+          }
+
           const seq = recordedSequenceRef.current;
-          if (seq.timestampsMs.length < 7200) {
+          let limitReached = false;
+
+          if (recordingStatusRef.current === "recording") {
             if (seq.startNowMs === null) {
               seq.startNowMs = nowMs;
             }
@@ -393,8 +771,9 @@ export function WristTrackerPanel({
               seq.timestampsMs.length > 0 ? seq.timestampsMs[seq.timestampsMs.length - 1] + 1 : 0,
               Math.round(nowMs - seq.startNowMs),
             );
-            seq.frameWidthPx = video.videoWidth;
-            seq.frameHeightPx = video.videoHeight;
+            seq.frameWidthPx = activeVideo.videoWidth;
+            seq.frameHeightPx = activeVideo.videoHeight;
+            // Preserve BOTH valid frames and active dropout frames for honest tracking completeness.
             seq.timestampsMs.push(relMs);
             seq.validMask.push(frameEval.valid);
             const poseSample = poseResult.landmarks?.[0];
@@ -430,30 +809,84 @@ export function WristTrackerPanel({
                   : Math.max(activeRepMaxDegRef.current, nextSnap.calibratedAngleDeg);
             }
             if (nextSnap.repCount > prevSnap.repCount) {
+              const hasPeakEvidence =
+                activeRepMaxDegRef.current !== null && activeRepMinDegRef.current !== null;
+              const peakOver =
+                permittedRomMaxDeg !== null &&
+                activeRepMaxDegRef.current !== null &&
+                activeRepMaxDegRef.current > permittedRomMaxDeg;
+              const peakUnder =
+                permittedRomMinDeg !== null &&
+                activeRepMinDegRef.current !== null &&
+                activeRepMinDegRef.current < permittedRomMinDeg;
+              const repWithinPlan =
+                hasPeakEvidence && nextSnap.lastRepCompliant === true && !peakOver && !peakUnder;
+
               repEventsRef.current.push({
                 rep_index: nextSnap.repCount,
                 started_ms: activeRepStartMsRef.current,
                 ended_ms: relMs,
                 peak_flexion_deg: activeRepMaxDegRef.current,
                 peak_extension_deg: activeRepMinDegRef.current,
-                within_clinician_rom: !nextSnap.exceedsClinicianRom,
+                within_clinician_rom: repWithinPlan,
               });
               activeRepStartMsRef.current = relMs;
               activeRepMinDegRef.current = null;
               activeRepMaxDegRef.current = null;
             }
+
+            if (seq.timestampsMs.length >= sequenceFrameLimit) {
+              limitReached = true;
+            }
           }
 
+          const tRender0 = performance.now();
           if (canvas) {
             drawOverlay(
               canvas,
-              video,
+              activeVideo,
               frameEval.overlayPoints,
               frameEval.valid,
               nextSnap.calibratedAngleDeg,
             );
           }
-          syncUiIfNeeded(nextSnap, prevSnap, nowMs);
+          const renderMs = Number((performance.now() - tRender0).toFixed(2));
+          const doneNowMs = performance.now();
+          const processingFps = pushTimestampComputeFps(
+            processingFrameTimesRef.current,
+            doneNowMs,
+            15,
+          );
+          perfRef.current = {
+            ...perfRef.current,
+            delegate: bundle.delegate,
+            processingFps,
+            handDetectMs,
+            poseDetectMs,
+            renderMs,
+          };
+
+          if (limitReached) {
+            recordingStatusRef.current = "paused_limit_reached";
+            setRecordingStatus("paused_limit_reached");
+            setStoppedEarly(true);
+            setSnapshot(nextSnap);
+            setJointStatus(frameEval.jointStatus ?? null);
+            setCapturedFrameCount(seq.timestampsMs.length);
+            setPerfTelemetry({ ...perfRef.current });
+            releaseMediaAndLoop();
+            return;
+          }
+
+          syncUiIfNeeded(
+            nextSnap,
+            prevSnap,
+            doneNowMs,
+            frameEval.jointStatus ?? null,
+            seq.timestampsMs.length,
+          );
+        } finally {
+          inFlightRef.current = false;
         }
       }
 
@@ -463,7 +896,13 @@ export function WristTrackerPanel({
     };
 
     rafIdRef.current = requestAnimationFrame(stepFrame);
-  }, [syncUiIfNeeded]);
+  }, [
+    permittedRomMaxDeg,
+    permittedRomMinDeg,
+    releaseMediaAndLoop,
+    sequenceFrameLimit,
+    syncUiIfNeeded,
+  ]);
 
   const handleStartWebcam = async () => {
     if (selectedSide !== "left" && selectedSide !== "right") {
@@ -475,6 +914,7 @@ export function WristTrackerPanel({
     setSourceError(null);
     releaseMediaAndLoop();
     setReplayFileName(null);
+    lastSourceKindRef.current = "webcam";
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setSourceError("Browser camera access (navigator.mediaDevices.getUserMedia) is unavailable.");
@@ -486,8 +926,9 @@ export function WristTrackerPanel({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 30, max: 30 },
         },
         audio: false,
       });
@@ -507,13 +948,20 @@ export function WristTrackerPanel({
       await video.play();
       resetRecordedBuffers();
       setSavedSession(null);
+      setStoppedEarly(false);
+      setJointStatus(null);
+      rebuildTracker();
       const calSnap = trackerRef.current.startCalibration();
+      recordingStatusRef.current = "setup_calibrating";
+      setRecordingStatus("setup_calibrating");
       setSnapshot(calSnap);
       setSourceMode("webcam");
       isRunningRef.current = true;
       runTrackingLoop();
     } catch (err) {
       releaseMediaAndLoop();
+      recordingStatusRef.current = "idle";
+      setRecordingStatus("idle");
       const detail =
         err instanceof Error ? err.message : "Camera permission denied or unavailable.";
       setSourceError(detail);
@@ -530,6 +978,7 @@ export function WristTrackerPanel({
     }
     setSourceError(null);
     releaseMediaAndLoop();
+    lastSourceKindRef.current = "video_replay";
 
     try {
       await ensureLandmarkers();
@@ -551,13 +1000,20 @@ export function WristTrackerPanel({
       await video.play();
       resetRecordedBuffers();
       setSavedSession(null);
+      setStoppedEarly(false);
+      setJointStatus(null);
+      rebuildTracker();
       const calSnap = trackerRef.current.startCalibration();
+      recordingStatusRef.current = "setup_calibrating";
+      setRecordingStatus("setup_calibrating");
       setSnapshot(calSnap);
       setSourceMode("video_replay");
       isRunningRef.current = true;
       runTrackingLoop();
     } catch (err) {
       releaseMediaAndLoop();
+      recordingStatusRef.current = "idle";
+      setRecordingStatus("idle");
       const detail = err instanceof Error ? err.message : "Unable to load recorded video file.";
       setSourceError(detail);
     }
@@ -565,12 +1021,31 @@ export function WristTrackerPanel({
 
   const handleRecalibrate = () => {
     resetRecordedBuffers();
+    setStoppedEarly(false);
+    setJointStatus(null);
+    rebuildTracker();
     const snap = trackerRef.current.startCalibration();
+    recordingStatusRef.current = "setup_calibrating";
+    setRecordingStatus("setup_calibrating");
     setSnapshot(snap);
   };
 
+  const handleRestartRecording = () => {
+    resetRecordedBuffers();
+    setStoppedEarly(false);
+    setSaveError(null);
+    setJointStatus(null);
+    rebuildTracker();
+    if (lastSourceKindRef.current === "webcam") {
+      void handleStartWebcam();
+      return;
+    }
+    recordingStatusRef.current = "idle";
+    setRecordingStatus("idle");
+  };
+
   const saveSessionMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (forceIncomplete: boolean) => {
       if (
         !caseId ||
         !planId ||
@@ -581,11 +1056,17 @@ export function WristTrackerPanel({
       }
       const seq = recordedSequenceRef.current;
       const snap = trackerRef.current.getSnapshot();
-      const inputSource = sourceMode === "video_replay" ? "recorded_replay" : "live_webcam";
+      const inputSource =
+        lastSourceKindRef.current === "video_replay" ? "recorded_replay" : "live_webcam";
+      const isStoppedEarly =
+        forceIncomplete ||
+        stoppedEarly ||
+        recordingStatusRef.current === "paused_limit_reached" ||
+        recordingStatusRef.current === "paused_manual";
 
-      if (seq.timestampsMs.length === 0 && !stoppedEarly) {
+      if (seq.timestampsMs.length === 0 && !isStoppedEarly) {
         throw new Error(
-          "No landmark frames recorded yet. Run tracking first or mark 'Stopped early' to log a pain/stop check-in.",
+          "No landmark frames recorded yet. Complete setup calibration or mark 'Stopped early' to log a pain/stop check-in.",
         );
       }
 
@@ -626,8 +1107,15 @@ export function WristTrackerPanel({
         calibration_std_deg: snap.calibrationStdDeg,
         patient_pain_score: painScore,
         patient_pain_notes: painNotes.trim() || null,
-        stopped_early: stoppedEarly,
-        stop_reason: stoppedEarly ? painNotes.trim() || "Patient stopped session early" : null,
+        stopped_early: isStoppedEarly,
+        stop_reason: isStoppedEarly
+          ? painNotes.trim() ||
+            (recordingStatusRef.current === "paused_limit_reached"
+              ? `Recording buffer limit (${sequenceFrameLimit} frames) reached; saved incomplete session`
+              : recordingStatusRef.current === "paused_manual"
+                ? "Patient paused tracking early; saved incomplete session"
+                : "Patient stopped session early")
+          : null,
         rep_events: repEventsRef.current,
       });
 
@@ -637,6 +1125,8 @@ export function WristTrackerPanel({
       setSaveError(null);
       setSavedSession(completed);
       releaseMediaAndLoop();
+      recordingStatusRef.current = "idle";
+      setRecordingStatus("idle");
       void queryClient.invalidateQueries({ queryKey: ["case-trend", completed.case_id] });
       void queryClient.invalidateQueries({ queryKey: ["case-sessions", completed.case_id] });
       void queryClient.invalidateQueries({ queryKey: ["case-flags", completed.case_id] });
@@ -647,9 +1137,64 @@ export function WristTrackerPanel({
     },
   });
 
+  const handlePauseTracking = () => {
+    if (sourceMode === "idle") {
+      return;
+    }
+    releaseMediaAndLoop();
+    const hasCapturedFrames = recordedSequenceRef.current.timestampsMs.length > 0;
+    recordingStatusRef.current = "paused_manual";
+    setRecordingStatus("paused_manual");
+    if (hasCapturedFrames) {
+      setStoppedEarly(true);
+    }
+  };
+
   const handleStop = () => {
     releaseMediaAndLoop();
+    resetRecordedBuffers();
+    recordingStatusRef.current = "idle";
+    setRecordingStatus("idle");
+    setJointStatus(null);
     rebuildTracker();
+  };
+
+  const prioritizedInstruction: PrioritizedInstruction = (() => {
+    if (recordingStatus === "paused_limit_reached") {
+      return {
+        priority: "stop_pause_rom",
+        severity: "warning",
+        title: "Tracking paused — buffer limit reached",
+        detail: `Captured ${capturedFrameCount}/${sequenceFrameLimit} active frames. Save this incomplete session or restart recording.`,
+      };
+    }
+    if (recordingStatus === "paused_manual") {
+      return {
+        priority: "stop_pause_rom",
+        severity: "warning",
+        title: "Tracking paused",
+        detail:
+          capturedFrameCount > 0
+            ? `Preserved ${capturedFrameCount} captured frames (${snapshot.repCount} detected cycles; ${snapshot.compliantRepCount} within plan). Save as an incomplete session or discard and restart.`
+            : "Camera paused before active frames were captured. Start webcam or restart recording when ready.",
+      };
+    }
+    return snapshot.instruction;
+  })();
+
+  const instructionCardStyle = (severity: PrioritizedInstruction["severity"]): string => {
+    switch (severity) {
+      case "danger":
+        return "border-rose-300 bg-rose-50 text-rose-950";
+      case "warning":
+        return "border-amber-300 bg-amber-50 text-amber-950";
+      case "success":
+        return "border-emerald-300 bg-emerald-50 text-emerald-950";
+      case "info":
+        return "border-teal-300 bg-teal-50/70 text-teal-950";
+      default:
+        return "border-slate-200 bg-slate-50 text-slate-900";
+    }
   };
 
   const toggleDebugQuery = () => {
@@ -665,7 +1210,7 @@ export function WristTrackerPanel({
   return (
     <section
       aria-label="Wrist Flexion and Extension Tracking Workspace"
-      className="space-y-4 rounded-xl border border-sky-200 bg-white p-5 shadow-sm"
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
@@ -684,7 +1229,7 @@ export function WristTrackerPanel({
             onClick={toggleDebugQuery}
             className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
               debugMode
-                ? "border-sky-600 bg-sky-50 text-sky-900"
+                ? "border-teal-600 bg-teal-50 text-teal-900"
                 : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -811,9 +1356,17 @@ export function WristTrackerPanel({
             type="button"
             onClick={() => void handleStartWebcam()}
             disabled={sourceMode === "webcam" || modelStatus === "loading"}
-            className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+            className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {modelStatus === "loading" ? "Loading Models..." : "Start Webcam"}
+          </button>
+          <button
+            type="button"
+            onClick={handlePauseTracking}
+            disabled={sourceMode === "idle"}
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+          >
+            Pause Tracking
           </button>
           <button
             type="button"
@@ -856,118 +1409,335 @@ export function WristTrackerPanel({
         </div>
       )}
 
-      {/* Video + Canvas Viewport & Live Functional Metrics */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="relative overflow-hidden rounded-xl border border-slate-300 bg-slate-950 lg:col-span-2">
-          <div
-            className={`relative aspect-video w-full ${previewMirrored ? "-scale-x-100" : ""}`}
-            data-testid="tracker-viewport"
-          >
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              controls={sourceMode === "video_replay"}
-              className="h-full w-full object-contain"
-            />
-            <canvas
-              ref={canvasRef}
-              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-            />
-          </div>
-          {sourceMode === "idle" && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-xs text-slate-200">
-              <p className="font-semibold">Side-On Camera Setup Required</p>
-              <p className="mt-1 max-w-md text-slate-300">
-                Position camera 45–90 cm to the side of your forearm so elbow, wrist, and knuckles
-                appear in profile. Out-of-plane front views are automatically rejected.
-              </p>
+      {/* Video + Canvas Viewport Side-by-Side with Visual Placement Guide & Live Joint Status */}
+      <div className="grid items-start gap-4 md:grid-cols-12">
+        <div className="space-y-3 md:col-span-7">
+          <div className="relative overflow-hidden rounded-xl border border-slate-300 bg-slate-950">
+            <div
+              className={`relative aspect-video w-full ${previewMirrored ? "-scale-x-100" : ""}`}
+              data-testid="tracker-viewport"
+            >
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                controls={sourceMode === "video_replay"}
+                className="h-full w-full object-contain"
+              />
+              <canvas
+                ref={canvasRef}
+                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              />
             </div>
-          )}
+            {sourceMode === "idle" &&
+              recordingStatus !== "paused_limit_reached" &&
+              recordingStatus !== "paused_manual" && (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-xs text-slate-200">
+                  <p className="font-semibold">Side-On Camera Setup Required</p>
+                  <p className="mt-1 max-w-md text-slate-300">
+                    Place your elbow, forearm, wrist, and knuckles across the frame in side-on
+                    profile. Check the framing guide beside this preview before calibrating.
+                  </p>
+                </div>
+              )}
+          </div>
+
+          <div
+            data-testid="tracker-priority-instruction"
+            role={prioritizedInstruction.severity === "danger" ? "alert" : "status"}
+            aria-live={prioritizedInstruction.severity === "danger" ? "assertive" : "polite"}
+            className={`rounded-lg border p-3.5 ${instructionCardStyle(prioritizedInstruction.severity)}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <InstructionStatusIcon severity={prioritizedInstruction.severity} />
+                <span className="text-sm font-semibold">{prioritizedInstruction.title}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded bg-white/80 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
+                  {recordingStatus === "setup_calibrating"
+                    ? `calibrating (${snapshot.calibrationProgress}/${snapshot.calibrationTargetFrames})`
+                    : recordingStatus === "recording"
+                      ? "recording"
+                      : recordingStatus === "paused_manual"
+                        ? "paused"
+                        : recordingStatus === "paused_limit_reached"
+                          ? "paused (limit)"
+                          : "idle"}
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold ${stateBadgeStyle(snapshot.state)}`}
+                >
+                  {snapshot.state}
+                </span>
+              </div>
+            </div>
+            <p className="mt-1.5 pl-7 text-xs leading-relaxed">{prioritizedInstruction.detail}</p>
+          </div>
         </div>
 
-        {/* Live Telemetry Cards */}
-        <div className="space-y-3">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-600">Tracker State</span>
-              <span
-                className={`rounded-full border px-2 py-0.5 font-mono text-xs font-semibold ${stateBadgeStyle(snapshot.state)}`}
+        {/* Visual Placement Guide & Live Joint Indicators Beside Preview */}
+        <div className="space-y-3 md:col-span-5">
+          <div
+            data-testid="framing-guidance-panel"
+            className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+          >
+            <div>
+              <h4 className="font-semibold text-slate-900">
+                Required Elbow–Forearm–Wrist–Hand Placement
+              </h4>
+              <p className="mt-0.5 text-[11px] text-slate-600">
+                Keep all 4 segments inside the box sideways to the camera; all 5 indicators must be
+                green to calibrate.
+              </p>
+              <svg
+                viewBox="0 0 260 112"
+                role="img"
+                aria-label="Visual placement guide showing elbow, forearm, wrist, and hand side-on inside the camera box"
+                className="mt-2 w-full rounded border border-slate-300 bg-slate-950"
               >
-                {snapshot.state}
-              </span>
+                <rect
+                  x="8"
+                  y="8"
+                  width="244"
+                  height="96"
+                  rx="6"
+                  fill="none"
+                  stroke="#334155"
+                  strokeDasharray="4 3"
+                />
+                <text x="16" y="22" fill="#94a3b8" fontSize="9">
+                  Keep entire arm inside camera box (side-on, ~45-90 cm)
+                </text>
+                {/* Forearm: Elbow -> Pose Wrist */}
+                <line
+                  x1="44"
+                  y1="62"
+                  x2="152"
+                  y2="62"
+                  stroke="#38bdf8"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                />
+                {/* Hand: Hand Wrist -> Knuckles */}
+                <line
+                  x1="152"
+                  y1="62"
+                  x2="216"
+                  y2="46"
+                  stroke="#34d399"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                />
+                <circle cx="44" cy="62" r="7" fill="#0284c7" />
+                <circle cx="152" cy="62" r="7" fill="#10b981" />
+                <circle cx="216" cy="46" r="7" fill="#059669" />
+                <text x="28" y="84" fill="#bae6fd" fontSize="9.5" fontWeight="600">
+                  Elbow
+                </text>
+                <text x="82" y="52" fill="#7dd3fc" fontSize="8.5">
+                  Forearm horizontal
+                </text>
+                <text x="138" y="84" fill="#a7f3d0" fontSize="9.5" fontWeight="600">
+                  Wrist
+                </text>
+                <text
+                  x="242"
+                  y="84"
+                  textAnchor="end"
+                  fill="#6ee7b7"
+                  fontSize="9.5"
+                  fontWeight="600"
+                >
+                  Hand/Knuckles
+                </text>
+              </svg>
             </div>
-            <p className="mt-2 text-xs text-slate-700">{snapshot.statusMessage}</p>
-            {snapshot.state === "calibrating" && (
-              <p className="mt-1 font-mono text-xs text-sky-800">
-                Calibration: {snapshot.calibrationProgress}/{snapshot.calibrationTargetFrames}{" "}
-                frames
-              </p>
-            )}
-          </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-xs text-slate-500">Completed Reps</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-slate-900">
-                {snapshot.repCount}
-                {targetTotalReps !== null && (
-                  <span className="text-sm font-normal text-slate-500"> / {targetTotalReps}</span>
-                )}
-              </p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-xs text-slate-500">Calibrated Angle</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-slate-900">
-                {snapshot.calibratedAngleDeg !== null
-                  ? `${snapshot.calibratedAngleDeg.toFixed(1)}°`
-                  : "--"}
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
-            <p>
-              <span className="font-semibold text-slate-900">Measured ROM Span:</span>{" "}
-              {snapshot.measuredMinDeg !== null && snapshot.measuredMaxDeg !== null
-                ? `${snapshot.measuredMinDeg.toFixed(1)}° to ${snapshot.measuredMaxDeg.toFixed(1)}°`
-                : "No valid active frames yet"}
-            </p>
-            <p className="mt-1">
-              <span className="font-semibold text-slate-900">Thresholds:</span> +
-              {snapshot.posThresholdDeg}° / -{snapshot.negThresholdDeg}° (neutral ±
-              {snapshot.neutralBandDeg}°)
-            </p>
-            <p className="mt-1">
-              <span className="font-semibold text-slate-900">Tracking Quality:</span>{" "}
-              {snapshot.qualityIssue
-                ? `Degraded (${snapshot.qualityIssue})`
-                : `${Math.round(snapshot.trackingQualityScore * 100)}%`}
-            </p>
-          </div>
-
-          {debugMode && (
-            <div
-              data-testid="tracker-debug-panel"
-              className="rounded-lg border border-sky-300 bg-sky-50 p-3 font-mono text-xs text-sky-950"
-            >
-              <p className="font-semibold">Debug Telemetry (?debug=1)</p>
-              <ul className="mt-1 space-y-0.5">
-                <li>raw_angle: {snapshot.rawAngleDeg ?? "null"}°</li>
-                <li>smoothed_angle: {snapshot.smoothedAngleDeg ?? "null"}°</li>
-                <li>calibrated_angle: {snapshot.calibratedAngleDeg ?? "null"}°</li>
-                <li>state: {snapshot.state}</li>
-                <li>
-                  visibility:{" "}
-                  {snapshot.poseVisibility !== null ? snapshot.poseVisibility.toFixed(2) : "null"}
-                </li>
-                <li>fps: {snapshot.fps}</li>
-                <li>quality_issue: {snapshot.qualityIssue ?? "none"}</li>
+            <div>
+              <h5 className="font-semibold text-slate-900">
+                Live Joint Visibility &amp; Alignment
+              </h5>
+              <ul className="mt-1.5 space-y-1">
+                {[
+                  jointStatusBadge("Elbow (Pose)", jointStatus?.elbow ?? "unknown"),
+                  jointStatusBadge("Wrist (Pose)", jointStatus?.poseWrist ?? "unknown"),
+                  jointStatusBadge("Hand & Knuckles", jointStatus?.handLandmarks ?? "unknown"),
+                  jointStatusBadge("Wrist Alignment", jointStatus?.wristAlignment ?? "unknown"),
+                  jointStatusBadge("Forearm Profile", jointStatus?.forearmProfile ?? "unknown"),
+                ].map((item) => (
+                  <li
+                    key={item.label}
+                    className={`flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 ${item.className}`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <JointBadgeIcon kind={item.iconKind} />
+                      {item.label}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold">{item.text}</span>
+                  </li>
+                ))}
               </ul>
             </div>
+          </div>
+
+          {(recordingStatus === "recording" ||
+            recordingStatus === "paused_manual" ||
+            recordingStatus === "paused_limit_reached") && (
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-xs font-medium text-slate-600">Plan-Compliant Reps</p>
+                  <p
+                    data-testid="compliant-rep-count"
+                    className="mt-1 font-mono text-2xl font-bold text-slate-900"
+                  >
+                    {snapshot.compliantRepCount}
+                    {targetTotalReps !== null && (
+                      <span className="text-sm font-normal text-slate-500">
+                        {" "}
+                        / {targetTotalReps}
+                      </span>
+                    )}
+                  </p>
+                  <p
+                    className="mt-1 text-[11px] text-slate-600"
+                    data-testid="total-detected-cycles"
+                  >
+                    Total detected cycles:{" "}
+                    <span className="font-mono font-semibold">{snapshot.repCount}</span>
+                    {snapshot.outOfRangeRepCount > 0 && (
+                      <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-900">
+                        {snapshot.outOfRangeRepCount} out of range
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div
+                  className={`rounded-lg border p-3 ${
+                    snapshot.exceedsClinicianRom
+                      ? "border-rose-300 bg-rose-50"
+                      : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <p className="text-xs font-medium text-slate-600">Calibrated Angle</p>
+                  <p
+                    className={`mt-1 font-mono text-2xl font-bold ${
+                      snapshot.exceedsClinicianRom ? "text-rose-900" : "text-slate-900"
+                    }`}
+                  >
+                    {snapshot.calibratedAngleDeg !== null
+                      ? `${snapshot.calibratedAngleDeg.toFixed(1)}°`
+                      : "--"}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    Allowed:{" "}
+                    {permittedRomMinDeg !== null || permittedRomMaxDeg !== null
+                      ? `${permittedRomMinDeg ?? "open"}° to ${permittedRomMaxDeg ?? "open"}°`
+                      : "per clinician"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
+                <p>
+                  <span className="font-semibold text-slate-900">Measured ROM Span:</span>{" "}
+                  {snapshot.measuredMinDeg !== null && snapshot.measuredMaxDeg !== null
+                    ? `${snapshot.measuredMinDeg.toFixed(1)}° to ${snapshot.measuredMaxDeg.toFixed(1)}°`
+                    : "No valid active frames yet"}
+                </p>
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-900">Cycle Thresholds:</span> +
+                  {snapshot.posThresholdDeg}° / -{snapshot.negThresholdDeg}° (neutral ±
+                  {snapshot.neutralBandDeg}°)
+                </p>
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-900">Tracking Quality:</span>{" "}
+                  {snapshot.qualityIssue
+                    ? `Degraded (${snapshot.qualityIssue})`
+                    : `${Math.round(snapshot.trackingQualityScore * 100)}%`}
+                </p>
+              </div>
+            </>
           )}
         </div>
       </div>
+
+      {debugMode && (
+        <div
+          data-testid="tracker-debug-panel"
+          className="rounded-lg border border-teal-300 bg-teal-50 p-3 font-mono text-xs text-teal-950"
+        >
+          <p className="font-semibold">Debug Telemetry (?debug=1)</p>
+          <ul className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-4">
+            <li>raw_angle: {snapshot.rawAngleDeg ?? "null"}°</li>
+            <li>smoothed_angle: {snapshot.smoothedAngleDeg ?? "null"}°</li>
+            <li>calibrated_angle: {snapshot.calibratedAngleDeg ?? "null"}°</li>
+            <li>state: {snapshot.state}</li>
+            <li>recording_status: {recordingStatus}</li>
+            <li>
+              captured_frames: {capturedFrameCount}/{sequenceFrameLimit}
+            </li>
+            <li>
+              visibility:{" "}
+              {snapshot.poseVisibility !== null ? snapshot.poseVisibility.toFixed(2) : "null"}
+            </li>
+            <li>fps: {snapshot.fps}</li>
+            <li>camera_fps: {perfTelemetry.cameraFps}</li>
+            <li>processing_fps: {perfTelemetry.processingFps}</li>
+            <li>delegate: {perfTelemetry.delegate}</li>
+            <li>hand_detect_ms: {perfTelemetry.handDetectMs ?? "null"}</li>
+            <li>pose_detect_ms: {perfTelemetry.poseDetectMs ?? "null"}</li>
+            <li>render_ms: {perfTelemetry.renderMs ?? "null"}</li>
+            <li>dropped_stale_frames: {perfTelemetry.droppedStaleFrames}</li>
+            <li>quality_issue: {snapshot.qualityIssue ?? "none"}</li>
+          </ul>
+        </div>
+      )}
+
+      {(recordingStatus === "paused_limit_reached" || recordingStatus === "paused_manual") && (
+        <div
+          role="alert"
+          data-testid={
+            recordingStatus === "paused_limit_reached"
+              ? "buffer-limit-banner"
+              : "manual-pause-banner"
+          }
+          className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-4 text-xs text-amber-950"
+        >
+          <p className="font-semibold">
+            {recordingStatus === "paused_limit_reached"
+              ? `Recording paused at maximum sequence buffer limit (${capturedFrameCount} / ${sequenceFrameLimit} active frames).`
+              : `Tracking paused (${capturedFrameCount} captured frames · ${snapshot.repCount} detected cycles · ${snapshot.compliantRepCount} within plan).`}
+          </p>
+          <p>
+            Tracking has stopped cleanly so recorded landmarks and repetition flags are preserved.
+            Save the {snapshot.repCount} detected cycle(s) as an incomplete session or restart a
+            fresh recording.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {caseId && planId && planExerciseId && !isNonClinicalHarness && (
+              <button
+                type="button"
+                disabled={saveSessionMutation.isPending}
+                onClick={() => saveSessionMutation.mutate(true)}
+                className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-50"
+              >
+                {saveSessionMutation.isPending
+                  ? "Saving Incomplete Session..."
+                  : "Save as Incomplete Session"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleRestartRecording}
+              className="rounded-lg border border-amber-700 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Restart Recording
+            </button>
+          </div>
+        </div>
+      )}
 
       {caseId && planId && planExerciseId && !isNonClinicalHarness && (
         <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
@@ -976,7 +1746,7 @@ export function WristTrackerPanel({
               Complete &amp; Save Session (Landmarks Only — No Raw Video Saved)
             </h4>
             <span className="text-slate-600">
-              Captured frames: {recordedSequenceRef.current.timestampsMs.length}
+              Captured frames: {capturedFrameCount} / {sequenceFrameLimit}
             </span>
           </div>
 
@@ -1026,7 +1796,7 @@ export function WristTrackerPanel({
             <button
               type="button"
               disabled={saveSessionMutation.isPending}
-              onClick={() => saveSessionMutation.mutate()}
+              onClick={() => saveSessionMutation.mutate(false)}
               className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {saveSessionMutation.isPending ? "Saving Session..." : "Save Completed Session"}
@@ -1040,10 +1810,16 @@ export function WristTrackerPanel({
           )}
           {savedSession && (
             <div className="rounded border border-emerald-200 bg-emerald-50 p-3 text-emerald-950">
-              Session saved ({savedSession.completed_reps}/{savedSession.prescribed_reps} reps ·{" "}
-              {Math.round((savedSession.tracking_completeness_ratio ?? 0) * 100)}% completeness ·
+              Session saved ({savedSession.compliant_reps ?? savedSession.completed_reps}/
+              {savedSession.prescribed_reps} reps within plan · {savedSession.completed_reps} total
+              detected
+              {(savedSession.out_of_range_reps ?? 0) > 0 &&
+                ` · ${savedSession.out_of_range_reps} out of range`}
+              {(savedSession.unverified_reps ?? 0) > 0 &&
+                ` · ${savedSession.unverified_reps} unverified`}{" "}
+              · {Math.round((savedSession.tracking_completeness_ratio ?? 0) * 100)}% completeness ·
               flags raised: {savedSession.flags.length}).{" "}
-              <Link to="/progress" className="font-semibold text-sky-800 underline">
+              <Link to="/progress" className="font-semibold text-teal-800 underline">
                 Open Functional Progress Dashboard
               </Link>
             </div>

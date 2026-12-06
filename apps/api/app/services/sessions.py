@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.core.config import Settings
+from app.core.timezone import resolve_schedule_date
 from app.models.case import AuditEvent, WristCase
 from app.models.plan import Exercise, ExercisePlan, PlanExercise
 from app.models.session import (
@@ -25,6 +26,7 @@ from app.schemas.session import (
     FlagReviewRequest,
     MovementInferenceJobResponse,
     MovementModelPredictionResponse,
+    RepComplianceStatus,
     RepEventResponse,
     SequenceUploadRequest,
     SessionCompleteRequest,
@@ -106,10 +108,129 @@ def serialize_inference_job(job: MovementInferenceJob) -> MovementInferenceJobRe
     )
 
 
+def _classify_rep_rom_status(
+    *,
+    client_within_rom: bool,
+    peak_flexion_deg: float | None,
+    peak_extension_deg: float | None,
+    plan: ExercisePlan | None,
+) -> RepComplianceStatus:
+    """Classify a repetition into verified_within_rom, verified_outside_rom, or unverified.
+
+    Missing angle evidence never credits plan compliance AND never triggers an out-of-range label
+    unless an actually recorded angle exceeds clinician bounds.
+    """
+    if plan is not None:
+        for deg in (peak_flexion_deg, peak_extension_deg):
+            if deg is None:
+                continue
+            if plan.permitted_rom_max_deg is not None and deg > plan.permitted_rom_max_deg:
+                return "verified_outside_rom"
+            if plan.permitted_rom_min_deg is not None and deg < plan.permitted_rom_min_deg:
+                return "verified_outside_rom"
+
+    if plan is None or peak_flexion_deg is None or peak_extension_deg is None:
+        return "unverified"
+
+    if not client_within_rom:
+        return "verified_outside_rom"
+
+    return "verified_within_rom"
+
+
+def _is_rep_within_plan(
+    *,
+    client_within_rom: bool,
+    peak_flexion_deg: float | None,
+    peak_extension_deg: float | None,
+    plan: ExercisePlan | None,
+) -> bool:
+    return (
+        _classify_rep_rom_status(
+            client_within_rom=client_within_rom,
+            peak_flexion_deg=peak_flexion_deg,
+            peak_extension_deg=peak_extension_deg,
+            plan=plan,
+        )
+        == "verified_within_rom"
+    )
+
+
+def _compute_session_rep_counts(
+    session: ExerciseSession,
+    plan: ExercisePlan | None,
+) -> tuple[int, int, int]:
+    """Return (compliant_reps, out_of_range_reps, unverified_reps).
+
+    Invariant:
+        compliant_reps + out_of_range_reps + unverified_reps == max(0, session.completed_reps)
+    Missing events or missing required peak angles stay unverified and never inflate adherence.
+    """
+    completed = max(0, session.completed_reps)
+    if completed == 0:
+        return (0, 0, 0)
+
+    seen_indices: set[int] = set()
+    unique_evts: list[SessionRepEvent] = []
+    for evt in sorted(session.rep_events, key=lambda r: r.rep_index):
+        if evt.rep_index in seen_indices or evt.rep_index < 1 or evt.rep_index > completed:
+            continue
+        seen_indices.add(evt.rep_index)
+        unique_evts.append(evt)
+        if len(unique_evts) >= completed:
+            break
+
+    verified_within = 0
+    verified_outside = 0
+    evt_unverified = 0
+    for evt in unique_evts:
+        rep_status = _classify_rep_rom_status(
+            client_within_rom=bool(evt.within_clinician_rom),
+            peak_flexion_deg=evt.peak_flexion_deg,
+            peak_extension_deg=evt.peak_extension_deg,
+            plan=plan,
+        )
+        if rep_status == "verified_within_rom":
+            verified_within += 1
+        elif rep_status == "verified_outside_rom":
+            verified_outside += 1
+        else:
+            evt_unverified += 1
+
+    missing_events = max(0, completed - len(unique_evts))
+    return (verified_within, verified_outside, evt_unverified + missing_events)
+
+
 def serialize_session(db: Session, session: ExerciseSession) -> ExerciseSessionResponse:
     ex = db.get(Exercise, session.exercise_id)
+    plan = db.get(ExercisePlan, session.plan_id)
+    compliant_reps, out_of_range_reps, unverified_reps = _compute_session_rep_counts(session, plan)
     rep_events = [
-        RepEventResponse.model_validate(item)
+        RepEventResponse(
+            id=item.id,
+            rep_index=item.rep_index,
+            started_ms=item.started_ms,
+            ended_ms=item.ended_ms,
+            duration_ms=item.duration_ms,
+            peak_flexion_deg=item.peak_flexion_deg,
+            peak_extension_deg=item.peak_extension_deg,
+            rom_span_deg=item.rom_span_deg,
+            within_clinician_rom=(
+                _classify_rep_rom_status(
+                    client_within_rom=bool(item.within_clinician_rom),
+                    peak_flexion_deg=item.peak_flexion_deg,
+                    peak_extension_deg=item.peak_extension_deg,
+                    plan=plan,
+                )
+                == "verified_within_rom"
+            ),
+            compliance_status=_classify_rep_rom_status(
+                client_within_rom=bool(item.within_clinician_rom),
+                peak_flexion_deg=item.peak_flexion_deg,
+                peak_extension_deg=item.peak_extension_deg,
+                plan=plan,
+            ),
+        )
         for item in sorted(session.rep_events, key=lambda r: r.rep_index)
     ]
     flags = [
@@ -147,6 +268,9 @@ def serialize_session(db: Session, session: ExerciseSession) -> ExerciseSessionR
         calibration_neutral_deg=session.calibration_neutral_deg,
         calibration_std_deg=session.calibration_std_deg,
         completed_reps=session.completed_reps,
+        compliant_reps=compliant_reps,
+        out_of_range_reps=out_of_range_reps,
+        unverified_reps=unverified_reps,
         prescribed_reps=session.prescribed_reps,
         adherence_ratio=session.adherence_ratio,
         measured_rom_min_deg=session.measured_rom_min_deg,
@@ -174,6 +298,7 @@ def create_exercise_session(
     case: WristCase,
     actor: User,
     payload: SessionCreateRequest,
+    now_utc: datetime | None = None,
 ) -> ExerciseSession:
     if case.patient_id != actor.id:
         raise HTTPException(
@@ -237,7 +362,8 @@ def create_exercise_session(
             ),
         )
 
-    today = datetime.now(UTC).date()
+    effective_tz = plan.schedule_timezone or actor.timezone or "UTC"
+    today = resolve_schedule_date(effective_tz, now_utc=now_utc)
     if plan.effective_start_date is not None and today < plan.effective_start_date:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -523,7 +649,7 @@ def _evaluate_flags_idempotent(
             ),
         )
 
-    # 2. Excursion beyond clinician-permitted ROM limits
+    # 2. Excursion beyond clinician-permitted ROM limits (session extrema OR flagged rep events)
     over_max = (
         plan.permitted_rom_max_deg is not None
         and session.measured_rom_max_deg is not None
@@ -534,7 +660,24 @@ def _evaluate_flags_idempotent(
         and session.measured_rom_min_deg is not None
         and session.measured_rom_min_deg < plan.permitted_rom_min_deg
     )
-    if over_max or under_min:
+    out_of_range_evts = [
+        evt
+        for evt in session.rep_events
+        if _classify_rep_rom_status(
+            client_within_rom=bool(evt.within_clinician_rom),
+            peak_flexion_deg=evt.peak_flexion_deg,
+            peak_extension_deg=evt.peak_extension_deg,
+            plan=plan,
+        )
+        == "verified_outside_rom"
+    ]
+    if over_max or under_min or out_of_range_evts:
+        rep_note = (
+            f" ({len(out_of_range_evts)}/{max(session.completed_reps, len(session.rep_events))} "
+            "repetition(s) flagged out of range and excluded from plan adherence)"
+            if out_of_range_evts or session.completed_reps > 0
+            else ""
+        )
         _upsert_flag(
             db,
             session,
@@ -545,7 +688,7 @@ def _evaluate_flags_idempotent(
                 f"Measured ROM ({session.measured_rom_min_deg}° to "
                 f"{session.measured_rom_max_deg}°) extended outside plan v{plan.version_number} "
                 f"permitted limits ({plan.permitted_rom_min_deg}° to "
-                f"{plan.permitted_rom_max_deg}°)."
+                f"{plan.permitted_rom_max_deg}°){rep_note}."
             ),
             policy_rule=(
                 f"plan_v{plan.version_number}.permitted_rom_bounds "
@@ -643,11 +786,6 @@ def complete_exercise_session(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan missing.")
 
     session.completed_reps = payload.completed_reps
-    session.adherence_ratio = (
-        round(payload.completed_reps / session.prescribed_reps, 4)
-        if session.prescribed_reps > 0
-        else 1.0
-    )
     if payload.measured_rom_min_deg is not None:
         session.measured_rom_min_deg = round(payload.measured_rom_min_deg, 2)
     if payload.measured_rom_max_deg is not None:
@@ -673,7 +811,7 @@ def complete_exercise_session(
     session.status = "completed"
     session.completed_at = datetime.now(UTC)
 
-    # Persist rep events idempotently
+    # Persist rep events idempotently, enforcing server-side clinician ROM bounds check.
     existing_indices = {evt.rep_index for evt in session.rep_events}
     for evt_in in payload.rep_events:
         if evt_in.rep_index in existing_indices:
@@ -683,19 +821,32 @@ def complete_exercise_session(
             if evt_in.peak_flexion_deg is not None and evt_in.peak_extension_deg is not None
             else None
         )
-        db.add(
-            SessionRepEvent(
-                session_id=session.id,
-                rep_index=evt_in.rep_index,
-                started_ms=evt_in.started_ms,
-                ended_ms=evt_in.ended_ms,
-                duration_ms=evt_in.ended_ms - evt_in.started_ms,
-                peak_flexion_deg=evt_in.peak_flexion_deg,
-                peak_extension_deg=evt_in.peak_extension_deg,
-                rom_span_deg=span,
-                within_clinician_rom=evt_in.within_clinician_rom,
-            )
+        evt_within_plan = _is_rep_within_plan(
+            client_within_rom=bool(evt_in.within_clinician_rom),
+            peak_flexion_deg=evt_in.peak_flexion_deg,
+            peak_extension_deg=evt_in.peak_extension_deg,
+            plan=plan,
         )
+        evt_row = SessionRepEvent(
+            session_id=session.id,
+            rep_index=evt_in.rep_index,
+            started_ms=evt_in.started_ms,
+            ended_ms=evt_in.ended_ms,
+            duration_ms=evt_in.ended_ms - evt_in.started_ms,
+            peak_flexion_deg=evt_in.peak_flexion_deg,
+            peak_extension_deg=evt_in.peak_extension_deg,
+            rom_span_deg=span,
+            within_clinician_rom=evt_within_plan,
+        )
+        db.add(evt_row)
+        session.rep_events.append(evt_row)
+
+    compliant_reps, _, _ = _compute_session_rep_counts(session, plan)
+    session.adherence_ratio = (
+        round(compliant_reps / session.prescribed_reps, 4)
+        if session.prescribed_reps > 0
+        else 1.0
+    )
 
     db.flush()
     _evaluate_flags_idempotent(db, session, plan)

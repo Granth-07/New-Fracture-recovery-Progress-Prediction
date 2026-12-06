@@ -91,7 +91,7 @@ export function CaseDetailsCard({
           <h3 className="text-lg font-semibold text-slate-900">{wristCase.title}</h3>
           <p className="text-xs text-slate-500">
             Case ID:{" "}
-            <Link to={`/cases/${wristCase.id}`} className="font-mono text-sky-700 hover:underline">
+            <Link to={`/cases/${wristCase.id}`} className="font-mono text-teal-700 hover:underline">
               {wristCase.id}
             </Link>
           </p>
@@ -145,8 +145,8 @@ export function CaseDetailsCard({
         <form onSubmit={handleUploadSubmit} className="rounded-lg border border-slate-200 p-4">
           <h4 className="text-sm font-semibold text-slate-900">Upload Doctor-Provided X-Ray</h4>
           <p className="mt-1 text-xs text-slate-500">
-            Accepted formats: JPEG or PNG up to 10 MB. DICOM is not supported yet. Stored privately;
-            experimental X-ray AI analysis is unavailable in Phase 2.
+            Accepted formats: JPEG or PNG up to 10 MB (DICOM is not supported yet). Stored
+            privately; experimental classification can be triggered on each scan&apos;s review page.
           </p>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -203,7 +203,7 @@ export function CaseDetailsCard({
           <button
             type="submit"
             disabled={uploadMutation.isPending}
-            className="mt-3 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            className="mt-3 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {uploadMutation.isPending ? "Validating & Uploading..." : "Upload Private X-Ray"}
           </button>
@@ -248,7 +248,7 @@ export function CaseDetailsCard({
                   <div className="flex flex-wrap gap-3 pt-1">
                     <Link
                       to={`/scans/${scan.id}`}
-                      className="font-semibold text-sky-700 hover:underline"
+                      className="font-semibold text-teal-700 hover:underline"
                     >
                       Open X-ray results &amp; review
                     </Link>
@@ -256,7 +256,7 @@ export function CaseDetailsCard({
                       href={resolveApiUrl(scan.derivative_url)}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-medium text-sky-700 hover:underline"
+                      className="font-medium text-teal-700 hover:underline"
                     >
                       Open authenticated preview
                     </a>
@@ -449,7 +449,7 @@ export function CaseAndScansSection() {
               <button
                 type="submit"
                 disabled={caseForm.formState.isSubmitting}
-                className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
               >
                 {caseForm.formState.isSubmitting ? "Creating..." : "Create Wrist Case"}
               </button>

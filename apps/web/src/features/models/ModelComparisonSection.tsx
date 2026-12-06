@@ -70,7 +70,7 @@ export function ModelComparisonSection() {
         <p className="mt-1">
           Backend ONNX movement serving:{" "}
           <span className="font-mono font-semibold">{data.movement_serving_status}</span>
-          {data.movement_serving_reason ? ` (${data.movement_serving_reason})` : ""} · Outcome
+          {data.movement_serving_reason ? ` — ${data.movement_serving_reason}` : ""} · Outcome
           forecasting:{" "}
           <span className="font-mono font-semibold">{data.outcome_forecasting.status}</span> (
           {data.outcome_forecasting.reason})

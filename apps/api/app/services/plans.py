@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.timezone import DEFAULT_TIMEZONE, resolve_schedule_date
 from app.models.case import AuditEvent, WristCase
 from app.models.plan import Exercise, ExercisePlan, PlanExercise
 from app.models.user import User
@@ -181,6 +182,7 @@ def serialize_plan(db: Session, plan: ExercisePlan) -> ExercisePlanResponse:
         effective_start_date=plan.effective_start_date,
         effective_end_date=plan.effective_end_date,
         review_date=plan.review_date,
+        schedule_timezone=plan.schedule_timezone,
         permitted_rom_min_deg=plan.permitted_rom_min_deg,
         permitted_rom_max_deg=plan.permitted_rom_max_deg,
         restrictions=plan.restrictions,
@@ -264,6 +266,10 @@ def create_draft_plan(
         .order_by(ExercisePlan.version_number.desc())
     )
 
+    patient = db.get(User, case.patient_id)
+    schedule_timezone = payload.schedule_timezone or (
+        patient.timezone if patient else DEFAULT_TIMEZONE
+    )
     plan = ExercisePlan(
         case_id=case.id,
         version_number=_next_plan_version(db, case.id),
@@ -273,6 +279,7 @@ def create_draft_plan(
         effective_start_date=payload.effective_start_date,
         effective_end_date=payload.effective_end_date,
         review_date=payload.review_date,
+        schedule_timezone=schedule_timezone,
         permitted_rom_min_deg=payload.permitted_rom_min_deg,
         permitted_rom_max_deg=payload.permitted_rom_max_deg,
         restrictions=payload.restrictions,
@@ -307,12 +314,14 @@ def prepare_template_draft_plan(db: Session, case: WristCase, actor: User) -> Ex
     """
     catalog = ensure_exercise_catalog(db)
     flex_ext = next((e for e in catalog if e.slug == "wrist_flexion_extension"), catalog[0])
+    patient = db.get(User, case.patient_id)
     plan = ExercisePlan(
         case_id=case.id,
         version_number=_next_plan_version(db, case.id),
         status="draft",
         created_by_id=actor.id,
         clinician_id=None,
+        schedule_timezone=patient.timezone if patient else DEFAULT_TIMEZONE,
         restrictions=case.restrictions,
         stop_instructions=None,
         clinical_notes=(
@@ -371,6 +380,8 @@ def update_draft_plan(
     plan.effective_start_date = payload.effective_start_date
     plan.effective_end_date = payload.effective_end_date
     plan.review_date = payload.review_date
+    if payload.schedule_timezone is not None:
+        plan.schedule_timezone = payload.schedule_timezone
     plan.permitted_rom_min_deg = payload.permitted_rom_min_deg
     plan.permitted_rom_max_deg = payload.permitted_rom_max_deg
     plan.restrictions = payload.restrictions
@@ -523,8 +534,8 @@ def build_today_exercises(
     db: Session,
     case: WristCase,
     as_of_date: date | None = None,
+    now_utc: datetime | None = None,
 ) -> TodayExercisesResponse:
-    today = as_of_date or datetime.now(UTC).date()
     plans = db.scalars(
         select(ExercisePlan)
         .options(selectinload(ExercisePlan.items).selectinload(PlanExercise.exercise))
@@ -536,6 +547,15 @@ def build_today_exercises(
     paused_plan = next((p for p in plans if p.status == "paused"), None)
     approved_plan = next((p for p in plans if p.status == "approved"), None)
     draft_plan = next((p for p in plans if p.status == "draft"), None)
+
+    selected_for_tz = active_plan or paused_plan or approved_plan or draft_plan
+    patient = db.get(User, case.patient_id)
+    schedule_timezone = (
+        selected_for_tz.schedule_timezone
+        if selected_for_tz is not None
+        else (patient.timezone if patient else DEFAULT_TIMEZONE)
+    )
+    today = as_of_date or resolve_schedule_date(schedule_timezone, now_utc=now_utc)
 
     selected: ExercisePlan | None = None
     availability: TodayAvailability = "no_active_plan"
@@ -566,6 +586,7 @@ def build_today_exercises(
                 case_title=case.title,
                 affected_side=case.affected_side,
                 as_of_date=today,
+                schedule_timezone=schedule_timezone,
                 availability=availability,
                 message=message,
                 plan=serialized,
@@ -598,6 +619,7 @@ def build_today_exercises(
         case_title=case.title,
         affected_side=case.affected_side,
         as_of_date=today,
+        schedule_timezone=schedule_timezone,
         availability=availability,
         message=message,
         plan=serialize_plan(db, selected) if selected is not None else None,

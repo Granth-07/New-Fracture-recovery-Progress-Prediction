@@ -14,7 +14,13 @@ from app.core.security import (
 )
 from app.models.case import AuditEvent
 from app.models.user import User, UserSession
-from app.schemas.auth import AuthSessionResponse, LoginRequest, RegisterRequest, UserPublic
+from app.schemas.auth import (
+    AuthSessionResponse,
+    LoginRequest,
+    RegisterRequest,
+    UpdateTimezoneRequest,
+    UserPublic,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -97,6 +103,7 @@ def register_patient(
         full_name=payload.full_name,
         password_hash=hash_password(payload.password),
         role="patient",
+        timezone=payload.timezone,
         is_active=True,
     )
     db.add(user)
@@ -212,3 +219,27 @@ def get_me(auth: AuthContext = Depends(get_auth_context)) -> AuthSessionResponse
         csrf_token=auth.session.csrf_token,
         expires_at=auth.session.expires_at,
     )
+
+
+@router.patch(
+    "/me/timezone",
+    response_model=UserPublic,
+    summary="Update the authenticated user's explicit IANA scheduling timezone",
+)
+def update_my_timezone(
+    payload: UpdateTimezoneRequest,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> UserPublic:
+    auth.user.timezone = payload.timezone
+    db.add(
+        AuditEvent(
+            actor_user_id=auth.user.id,
+            action="auth.update_timezone",
+            resource_type="user",
+            resource_id=auth.user.id,
+        )
+    )
+    db.commit()
+    db.refresh(auth.user)
+    return UserPublic.model_validate(auth.user)

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.timezone import validate_iana_timezone
+
 PlanStatus = Literal["draft", "approved", "active", "paused", "completed", "superseded"]
 TodayAvailability = Literal[
     "active",
@@ -56,6 +58,7 @@ class PlanCreateOrUpdateRequest(BaseModel):
     effective_start_date: date | None = None
     effective_end_date: date | None = None
     review_date: date | None = None
+    schedule_timezone: str | None = Field(default=None, min_length=1, max_length=64)
     permitted_rom_min_deg: float | None = Field(default=None, ge=-90.0, le=180.0)
     permitted_rom_max_deg: float | None = Field(default=None, ge=-90.0, le=180.0)
     restrictions: str | None = Field(default=None, max_length=2000)
@@ -73,6 +76,13 @@ class PlanCreateOrUpdateRequest(BaseModel):
             return None
         cleaned = value.strip()
         return cleaned or None
+
+    @field_validator("schedule_timezone")
+    @classmethod
+    def clean_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return validate_iana_timezone(value)
 
     @model_validator(mode="after")
     def validate_ranges(self):
@@ -146,6 +156,7 @@ class ExercisePlanResponse(BaseModel):
     effective_start_date: date | None
     effective_end_date: date | None
     review_date: date | None
+    schedule_timezone: str
     permitted_rom_min_deg: float | None
     permitted_rom_max_deg: float | None
     restrictions: str | None
@@ -168,6 +179,7 @@ class TodayExercisesResponse(BaseModel):
     case_title: str
     affected_side: str
     as_of_date: date
+    schedule_timezone: str
     availability: TodayAvailability
     message: str
     plan: ExercisePlanResponse | None

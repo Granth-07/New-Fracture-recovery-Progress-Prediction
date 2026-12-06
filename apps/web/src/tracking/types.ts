@@ -48,6 +48,14 @@ export interface WristOverlayPoints {
   mcpCenter: { x: number; y: number };
 }
 
+export interface JointFramingStatus {
+  elbow: "visible" | "low_visibility" | "missing";
+  poseWrist: "visible" | "low_visibility" | "missing";
+  handLandmarks: "visible" | "missing";
+  wristAlignment: "aligned" | "mismatch" | "unknown";
+  forearmProfile: "side_on_ok" | "foreshortened" | "unknown";
+}
+
 export interface SideOnFrameResult {
   valid: boolean;
   qualityIssue: TrackingQualityIssue | null;
@@ -59,10 +67,22 @@ export interface SideOnFrameResult {
   handLengthNorm: number | null;
   wristPairDistanceNorm: number | null;
   overlayPoints: WristOverlayPoints | null;
+  jointStatus?: JointFramingStatus;
+}
+
+export type InstructionPriority =
+  "stop_pause_rom" | "tracking_quality" | "calibration_setup" | "exercise_guidance" | "completion";
+
+export interface TrackerInstruction {
+  priority: InstructionPriority;
+  severity: "danger" | "warning" | "info" | "success" | "neutral";
+  title: string;
+  detail: string;
 }
 
 export interface TrackerConfig {
   cycleMode?: CycleMode;
+  targetReps?: number | null;
   calibrationFramesNeeded?: number;
   maxCalibrationStdDeg?: number;
   maxCalibrationSpanDeg?: number;
@@ -79,6 +99,10 @@ export interface TrackerConfig {
 export interface TrackerSnapshot {
   state: TrackerState;
   repCount: number;
+  compliantRepCount: number;
+  outOfRangeRepCount: number;
+  activeCycleExceededRom: boolean;
+  lastRepCompliant: boolean | null;
   calibrationProgress: number;
   calibrationTargetFrames: number;
   neutralBaselineDeg: number | null;
@@ -95,6 +119,7 @@ export interface TrackerSnapshot {
   exceedsClinicianRom: boolean;
   qualityIssue: TrackingQualityIssue | null;
   statusMessage: string;
+  instruction: TrackerInstruction;
   poseVisibility: number | null;
   trackingQualityScore: number;
   fps: number;

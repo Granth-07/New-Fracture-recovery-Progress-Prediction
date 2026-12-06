@@ -2,6 +2,7 @@ import type {
   CycleMode,
   SideOnFrameResult,
   TrackerConfig,
+  TrackerInstruction,
   TrackerSnapshot,
   TrackerState,
 } from "./types";
@@ -52,6 +53,7 @@ function circularMeanAndSpreadDeg(angles: readonly number[]): {
 
 export class WristFlexExtTracker {
   private readonly cycleMode: CycleMode;
+  private readonly targetReps: number | null;
   private readonly calibrationFramesNeeded: number;
   private readonly maxCalibrationStdDeg: number;
   private readonly maxCalibrationSpanDeg: number;
@@ -66,6 +68,10 @@ export class WristFlexExtTracker {
 
   private state: TrackerState = "idle";
   private repCount = 0;
+  private compliantRepCount = 0;
+  private outOfRangeRepCount = 0;
+  private activeCycleExceededRom = false;
+  private lastRepCompliant: boolean | null = null;
   private calibrationBuffer: number[] = [];
   private neutralBaselineDeg: number | null = null;
   private calibrationStdDeg: number | null = null;
@@ -98,6 +104,8 @@ export class WristFlexExtTracker {
   constructor(config: TrackerConfig = {}) {
     this.permittedRomMinDeg = config.permittedRomMinDeg ?? null;
     this.permittedRomMaxDeg = config.permittedRomMaxDeg ?? null;
+    this.targetReps =
+      typeof config.targetReps === "number" && config.targetReps > 0 ? config.targetReps : null;
     this.cycleMode =
       config.cycleMode ?? inferDefaultCycleMode(this.permittedRomMinDeg, this.permittedRomMaxDeg);
     this.calibrationFramesNeeded = config.calibrationFramesNeeded ?? DEFAULT_CALIBRATION_FRAMES;
@@ -121,6 +129,10 @@ export class WristFlexExtTracker {
   startCalibration(): TrackerSnapshot {
     this.state = "calibrating";
     this.repCount = 0;
+    this.compliantRepCount = 0;
+    this.outOfRangeRepCount = 0;
+    this.activeCycleExceededRom = false;
+    this.lastRepCompliant = null;
     this.calibrationBuffer = [];
     this.neutralBaselineDeg = null;
     this.calibrationStdDeg = null;
@@ -148,7 +160,109 @@ export class WristFlexExtTracker {
     this.neutralDwellFrames = 0;
     this.visitedPos = false;
     this.visitedNeg = false;
+    this.activeCycleExceededRom = false;
     this.prevCalibratedDeg = null;
+  }
+
+  private formatRomBoundsText(): string {
+    const minStr = this.permittedRomMinDeg !== null ? `${this.permittedRomMinDeg}°` : "open";
+    const maxStr = this.permittedRomMaxDeg !== null ? `+${this.permittedRomMaxDeg}°` : "open";
+    return `${minStr} to ${maxStr}`;
+  }
+
+  private formatRomWarningMessage(angleDeg: number | null): string {
+    const angleLabel = angleDeg !== null ? `${angleDeg.toFixed(1)}°` : "current angle";
+    return `Motion (${angleLabel}) exceeded clinician-permitted ROM (${this.formatRomBoundsText()}). Pause pushing and return slowly inside limit.`;
+  }
+
+  private resolveInstruction(
+    calibratedAngleDeg: number | null,
+    qualityIssue: SideOnFrameResult["qualityIssue"],
+  ): TrackerInstruction {
+    // Priority 1: Stop/pause conditions & clinician-permitted ROM warnings
+    if (this.exceedsClinicianRom) {
+      return {
+        priority: "stop_pause_rom",
+        severity: "danger",
+        title: "Motion exceeded clinician-permitted ROM",
+        detail: this.formatRomWarningMessage(calibratedAngleDeg),
+      };
+    }
+
+    // Priority 2: Missing landmarks, low visibility, or unreliable tracking view
+    if (this.state === "paused_dropout" || qualityIssue !== null) {
+      const isReacquiring =
+        this.state === "paused_dropout" &&
+        this.consecutiveValidReacquire > 0 &&
+        qualityIssue === null;
+      return {
+        priority: "tracking_quality",
+        severity: isReacquiring ? "info" : "warning",
+        title: isReacquiring
+          ? "Reacquiring arm & hand landmarks"
+          : "Tracking paused — unreliable framing or missing landmarks",
+        detail: this.statusMessage,
+      };
+    }
+
+    // Priority 3: Calibration & initial setup
+    if (this.state === "calibration_rejected") {
+      return {
+        priority: "calibration_setup",
+        severity: "warning",
+        title: "Calibration rejected — steadier neutral hold needed",
+        detail: this.statusMessage,
+      };
+    }
+    if (this.state === "calibrating") {
+      return {
+        priority: "calibration_setup",
+        severity: "info",
+        title: "Calibrating neutral wrist angle",
+        detail: this.statusMessage,
+      };
+    }
+    if (this.state === "idle") {
+      return {
+        priority: "calibration_setup",
+        severity: "neutral",
+        title: "Ready for camera or replay setup",
+        detail: this.statusMessage,
+      };
+    }
+
+    // Priority 4 & 5: Normal exercise guidance while active; Completion once target compliant reps met cleanly
+    if (
+      this.targetReps !== null &&
+      this.compliantRepCount >= this.targetReps &&
+      this.state === "ready_neutral" &&
+      !this.visitedPos &&
+      !this.visitedNeg
+    ) {
+      return {
+        priority: "completion",
+        severity: "success",
+        title: "Approved repetition target reached",
+        detail: `Completed ${this.compliantRepCount} of ${this.targetReps} plan-compliant repetitions. Stop or pause tracking and review symptoms before saving.`,
+      };
+    }
+
+    const guidanceSeverity = this.lastRepCompliant === false ? "warning" : "info";
+    const guidanceTitle =
+      this.state === "returning_to_neutral"
+        ? "Return smoothly through neutral"
+        : this.state === "flexion_half" || this.state === "extension_half"
+          ? "First half reached — move within comfort limit"
+          : this.lastRepCompliant === false
+            ? "Previous cycle exceeded permitted ROM"
+            : "Perform slow controlled repetitions within limit";
+
+    return {
+      priority: "exercise_guidance",
+      severity: guidanceSeverity,
+      title: guidanceTitle,
+      detail: this.statusMessage,
+    };
   }
 
   private buildSnapshot(
@@ -162,6 +276,10 @@ export class WristFlexExtTracker {
     return {
       state: this.state,
       repCount: this.repCount,
+      compliantRepCount: this.compliantRepCount,
+      outOfRangeRepCount: this.outOfRangeRepCount,
+      activeCycleExceededRom: this.activeCycleExceededRom,
+      lastRepCompliant: this.lastRepCompliant,
       calibrationProgress: Math.min(this.calibrationBuffer.length, this.calibrationFramesNeeded),
       calibrationTargetFrames: this.calibrationFramesNeeded,
       neutralBaselineDeg: this.neutralBaselineDeg,
@@ -178,6 +296,7 @@ export class WristFlexExtTracker {
       exceedsClinicianRom: this.exceedsClinicianRom,
       qualityIssue,
       statusMessage: this.statusMessage,
+      instruction: this.resolveInstruction(calibratedAngleDeg, qualityIssue),
       poseVisibility,
       trackingQualityScore,
       fps: Number(this.fps.toFixed(1)),
@@ -326,6 +445,7 @@ export class WristFlexExtTracker {
       this.posDwellFrames = 0;
       this.negDwellFrames = 0;
       this.neutralDwellFrames = 0;
+      this.exceedsClinicianRom = false;
 
       if (
         this.state !== "paused_dropout" &&
@@ -335,6 +455,8 @@ export class WristFlexExtTracker {
         // Discard any half-rep interrupted by dropout; never interpolate across gaps.
         this.resetCycleFlags();
         this.statusMessage = `Tracking paused (${frame.qualityMessage}). Counting paused until landmarks reacquire.`;
+      } else if (this.state !== "paused_dropout") {
+        this.statusMessage = `Signal interrupted (${frame.qualityMessage}). Keep elbow, wrist, and hand inside frame.`;
       }
 
       this.lastSnapshot = this.buildSnapshot(
@@ -419,6 +541,9 @@ export class WristFlexExtTracker {
     const underMin =
       this.permittedRomMinDeg !== null && calibratedAngleDeg < this.permittedRomMinDeg;
     this.exceedsClinicianRom = overMax || underMin;
+    if (this.exceedsClinicianRom) {
+      this.activeCycleExceededRom = true;
+    }
 
     this.updateCycleStateMachine(calibratedAngleDeg, timestampMs);
 
@@ -462,6 +587,30 @@ export class WristFlexExtTracker {
       this.neutralDwellFrames = 0;
     }
 
+    const commitCompletedCycle = (cycleLabel: string): void => {
+      const repCompliant = !this.activeCycleExceededRom;
+      this.repCount += 1;
+      if (repCompliant) {
+        this.compliantRepCount += 1;
+      } else {
+        this.outOfRangeRepCount += 1;
+      }
+      this.lastRepCompliant = repCompliant;
+      this.lastRepCommitMs = timestampMs;
+      this.visitedPos = false;
+      this.visitedNeg = false;
+      this.activeCycleExceededRom = false;
+      this.state = "ready_neutral";
+
+      if (this.exceedsClinicianRom) {
+        this.statusMessage = this.formatRomWarningMessage(angleDeg);
+      } else if (!repCompliant) {
+        this.statusMessage = `${cycleLabel} ${this.repCount} exceeded clinician-permitted ROM during movement and is flagged (not counted toward plan adherence).`;
+      } else {
+        this.statusMessage = `Completed ${cycleLabel.toLowerCase()} ${this.repCount} within permitted ROM.`;
+      }
+    };
+
     if (this.cycleMode === "bidirectional") {
       if (this.posDwellFrames >= this.minPeakDwellFrames && !this.visitedPos) {
         this.visitedPos = true;
@@ -471,21 +620,16 @@ export class WristFlexExtTracker {
         this.state = this.visitedPos ? "returning_to_neutral" : "extension_half";
       }
 
-      if (
+      const cycleReadyToCommit =
         this.visitedPos &&
         this.visitedNeg &&
         (this.neutralDwellFrames >= 1 || crossedNeutralFromNeg || crossedNeutralFromPos) &&
-        timestampMs - this.lastRepCommitMs >= this.minRepIntervalMs
-      ) {
-        this.repCount += 1;
-        this.lastRepCommitMs = timestampMs;
-        this.visitedPos = false;
-        this.visitedNeg = false;
-        this.state = "ready_neutral";
-        this.statusMessage = `Completed cycle ${this.repCount}.`;
+        timestampMs - this.lastRepCommitMs >= this.minRepIntervalMs;
+
+      if (cycleReadyToCommit) {
+        commitCompletedCycle("Cycle");
       } else if (this.exceedsClinicianRom) {
-        this.statusMessage =
-          "Motion exceeded clinician-permitted ROM boundary. Return slowly inside comfort limit.";
+        this.statusMessage = this.formatRomWarningMessage(angleDeg);
       } else if (this.state === "returning_to_neutral") {
         this.statusMessage = "Both sides reached — return through neutral to complete rep.";
       } else if (this.visitedPos) {
@@ -502,16 +646,15 @@ export class WristFlexExtTracker {
         this.visitedPos = true;
         this.state = "flexion_half";
       }
-      if (
+      const cycleReadyToCommit =
         this.visitedPos &&
         (this.neutralDwellFrames >= 1 || crossedNeutralFromPos) &&
-        timestampMs - this.lastRepCommitMs >= this.minRepIntervalMs
-      ) {
-        this.repCount += 1;
-        this.lastRepCommitMs = timestampMs;
-        this.visitedPos = false;
-        this.state = "ready_neutral";
-        this.statusMessage = `Completed flexion rep ${this.repCount}.`;
+        timestampMs - this.lastRepCommitMs >= this.minRepIntervalMs;
+
+      if (cycleReadyToCommit) {
+        commitCompletedCycle("Flexion cycle");
+      } else if (this.exceedsClinicianRom) {
+        this.statusMessage = this.formatRomWarningMessage(angleDeg);
       } else if (this.visitedPos) {
         this.statusMessage = "Flexion target reached — return to neutral.";
       } else {
@@ -522,16 +665,15 @@ export class WristFlexExtTracker {
         this.visitedNeg = true;
         this.state = "extension_half";
       }
-      if (
+      const cycleReadyToCommit =
         this.visitedNeg &&
         (this.neutralDwellFrames >= 1 || crossedNeutralFromNeg) &&
-        timestampMs - this.lastRepCommitMs >= this.minRepIntervalMs
-      ) {
-        this.repCount += 1;
-        this.lastRepCommitMs = timestampMs;
-        this.visitedNeg = false;
-        this.state = "ready_neutral";
-        this.statusMessage = `Completed extension rep ${this.repCount}.`;
+        timestampMs - this.lastRepCommitMs >= this.minRepIntervalMs;
+
+      if (cycleReadyToCommit) {
+        commitCompletedCycle("Extension cycle");
+      } else if (this.exceedsClinicianRom) {
+        this.statusMessage = this.formatRomWarningMessage(angleDeg);
       } else if (this.visitedNeg) {
         this.statusMessage = "Extension target reached — return to neutral.";
       } else {

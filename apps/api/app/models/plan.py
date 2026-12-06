@@ -58,6 +58,9 @@ class ExercisePlan(Base):
     effective_start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     effective_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    schedule_timezone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="UTC", server_default="UTC"
+    )
 
     permitted_rom_min_deg: Mapped[float | None] = mapped_column(Float, nullable=True)
     permitted_rom_max_deg: Mapped[float | None] = mapped_column(Float, nullable=True)

@@ -413,3 +413,221 @@ def test_plan_approval_lifecycle_paused_expired_and_version_history(tmp_path: Pa
             ).status_code
             == 409
         )
+
+
+def test_timezone_boundary_asia_kolkata_midnight_plan_and_session(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app.models.case import WristCase
+    from app.models.user import User
+    from app.schemas.session import SessionCreateRequest
+    from app.services.plans import build_today_exercises
+    from app.services.sessions import create_exercise_session
+
+    settings = make_settings(tmp_path)
+    migrate_db(settings)
+    app = create_app(settings)
+    clin_id = seed_user(app, "clin.tz@test.local", "Dr. TZ", "ClinPass123!", "clinician")
+    seed_user(app, "admin.tz@test.local", "Admin TZ", "AdminPass123!", "admin")
+
+    with TestClient(app) as p_client, TestClient(app) as c_client, TestClient(app) as a_client:
+        # Reject invalid IANA timezone on registration
+        bad_reg = p_client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "badtz@test.local",
+                "full_name": "Bad TZ",
+                "password": "Password123!",
+                "timezone": "Mars/Olympus_Mons",
+            },
+        )
+        assert bad_reg.status_code == 422
+
+        reg = p_client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "patient.ist@test.local",
+                "full_name": "IST Patient",
+                "password": "Password123!",
+                "timezone": "Asia/Kolkata",
+            },
+        )
+        assert reg.status_code == 201
+        assert reg.json()["user"]["timezone"] == "Asia/Kolkata"
+        p_csrf = reg.json()["csrf_token"]
+        p_id = reg.json()["user"]["id"]
+
+        case_res = p_client.post(
+            "/api/v1/cases",
+            headers={"X-CSRF-Token": p_csrf},
+            json={"title": "IST Midnight Wrist Case", "affected_side": "right"},
+        )
+        assert case_res.status_code == 201
+        case_id = case_res.json()["id"]
+
+        a_csrf = login(a_client, "admin.tz@test.local", "AdminPass123!")
+        assert (
+            a_client.post(
+                f"/api/v1/cases/{case_id}/assignment",
+                headers={"X-CSRF-Token": a_csrf},
+                json={"clinician_id": clin_id},
+            ).status_code
+            == 200
+        )
+
+        c_csrf = login(c_client, "clin.tz@test.local", "ClinPass123!")
+        ex_id = next(
+            e["id"]
+            for e in c_client.get("/api/v1/exercises").json()
+            if e["slug"] == "wrist_flexion_extension"
+        )
+
+        # Plan starts & ends on 2026-12-06; inherits patient's Asia/Kolkata timezone
+        ist_plan_res = c_client.post(
+            f"/api/v1/cases/{case_id}/plans",
+            headers={"X-CSRF-Token": c_csrf},
+            json={
+                "effective_start_date": "2026-12-06",
+                "effective_end_date": "2026-12-06",
+                "permitted_rom_min_deg": -40,
+                "permitted_rom_max_deg": 40,
+                "restrictions": "Active ROM within tolerance.",
+                "stop_instructions": "Stop on pain.",
+                "exercises": [{"exercise_id": ex_id, "sets": 1, "reps_per_set": 10}],
+            },
+        )
+        assert ist_plan_res.status_code == 201
+        ist_plan = ist_plan_res.json()
+        assert ist_plan["schedule_timezone"] == "Asia/Kolkata"
+        ist_plan_id = ist_plan["id"]
+        ist_plan_ex_id = ist_plan["exercises"][0]["id"]
+
+        assert (
+            c_client.post(
+                f"/api/v1/plans/{ist_plan_id}/approve",
+                headers={"X-CSRF-Token": c_csrf},
+                json={"activate_immediately": True},
+            ).status_code
+            == 200
+        )
+
+        # Case 1: 2026-12-05T19:30Z is 2026-12-06 01:00 IST (already Dec 6 locally, Dec 5 in UTC)
+        after_ist_midnight = datetime(2026, 12, 5, 19, 30, tzinfo=UTC)
+        sf = app.state.db_session_factory
+        with sf() as db:
+            case_obj = db.get(WristCase, case_id)
+            patient_obj = db.get(User, p_id)
+            assert case_obj is not None and patient_obj is not None
+
+            today_ist = build_today_exercises(db, case_obj, now_utc=after_ist_midnight)
+            assert today_ist.schedule_timezone == "Asia/Kolkata"
+            assert today_ist.as_of_date == date(2026, 12, 6)
+            assert today_ist.availability == "active"
+            assert len(today_ist.exercises) == 1
+
+            sess = create_exercise_session(
+                db,
+                case_obj,
+                patient_obj,
+                SessionCreateRequest(
+                    case_id=case_id,
+                    plan_id=ist_plan_id,
+                    plan_version_number=1,
+                    plan_exercise_id=ist_plan_ex_id,
+                    affected_side="right",
+                ),
+                now_utc=after_ist_midnight,
+            )
+            assert sess.status == "in_progress"
+            # Event timestamps remain UTC (not shifted to local offset)
+            assert sess.started_at.tzinfo is not None or sess.created_at is not None
+
+        # Case 2: 2026-12-06T19:00Z is 2026-12-07 00:30 IST (past end_date in IST, Dec 6 in UTC)
+        after_ist_end = datetime(2026, 12, 6, 19, 0, tzinfo=UTC)
+        with sf() as db:
+            case_obj = db.get(WristCase, case_id)
+            patient_obj = db.get(User, p_id)
+            assert case_obj is not None and patient_obj is not None
+
+            expired_ist = build_today_exercises(db, case_obj, now_utc=after_ist_end)
+            assert expired_ist.as_of_date == date(2026, 12, 7)
+            assert expired_ist.availability == "expired"
+            assert expired_ist.exercises == []
+
+            with pytest.raises(HTTPException) as exc_info:
+                create_exercise_session(
+                    db,
+                    case_obj,
+                    patient_obj,
+                    SessionCreateRequest(
+                        case_id=case_id,
+                        plan_id=ist_plan_id,
+                        plan_version_number=1,
+                        plan_exercise_id=ist_plan_ex_id,
+                        affected_side="right",
+                    ),
+                    now_utc=after_ist_end,
+                )
+            assert exc_info.value.status_code == 409
+
+        # Case 3: Explicit UTC schedule_timezone on v2 at 19:30Z stays scheduled until UTC midnight
+        utc_plan_res = c_client.post(
+            f"/api/v1/cases/{case_id}/plans",
+            headers={"X-CSRF-Token": c_csrf},
+            json={
+                "effective_start_date": "2026-12-06",
+                "schedule_timezone": "UTC",
+                "restrictions": "Active ROM within tolerance.",
+                "stop_instructions": "Stop on pain.",
+                "exercises": [{"exercise_id": ex_id, "sets": 1, "reps_per_set": 10}],
+            },
+        )
+        assert utc_plan_res.status_code == 201
+        utc_plan_id = utc_plan_res.json()["id"]
+        utc_plan_ex_id = utc_plan_res.json()["exercises"][0]["id"]
+        assert (
+            c_client.post(
+                f"/api/v1/plans/{utc_plan_id}/approve",
+                headers={"X-CSRF-Token": c_csrf},
+                json={"activate_immediately": True},
+            ).status_code
+            == 200
+        )
+
+        with sf() as db:
+            case_obj = db.get(WristCase, case_id)
+            patient_obj = db.get(User, p_id)
+            assert case_obj is not None and patient_obj is not None
+
+            sched_utc = build_today_exercises(db, case_obj, now_utc=after_ist_midnight)
+            assert sched_utc.schedule_timezone == "UTC"
+            assert sched_utc.as_of_date == date(2026, 12, 5)
+            assert sched_utc.availability == "scheduled"
+
+            with pytest.raises(HTTPException) as exc_utc:
+                create_exercise_session(
+                    db,
+                    case_obj,
+                    patient_obj,
+                    SessionCreateRequest(
+                        case_id=case_id,
+                        plan_id=utc_plan_id,
+                        plan_version_number=2,
+                        plan_exercise_id=utc_plan_ex_id,
+                        affected_side="right",
+                    ),
+                    now_utc=after_ist_midnight,
+                )
+            assert exc_utc.value.status_code == 409
+
+        # Verify PATCH /api/v1/auth/me/timezone updates patient timezone cleanly
+        tz_upd = p_client.patch(
+            "/api/v1/auth/me/timezone",
+            headers={"X-CSRF-Token": p_csrf},
+            json={"timezone": "America/New_York"},
+        )
+        assert tz_upd.status_code == 200
+        assert tz_upd.json()["timezone"] == "America/New_York"

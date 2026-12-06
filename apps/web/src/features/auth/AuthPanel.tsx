@@ -45,8 +45,12 @@ export function AuthPanel() {
 
   const onRegisterSubmit = registerForm.handleSubmit(async (values) => {
     setServerError(null);
+    const detectedTz =
+      typeof Intl !== "undefined"
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+        : "UTC";
     try {
-      await register(values);
+      await register({ ...values, timezone: detectedTz });
     } catch (error) {
       setServerError(error instanceof Error ? error.message : "Registration failed.");
     }
@@ -73,7 +77,7 @@ export function AuthPanel() {
               setServerError(null);
             }}
             className={`rounded-md px-3 py-1 text-xs font-medium ${
-              mode === "login" ? "bg-sky-700 text-white" : "text-slate-700 hover:bg-slate-200"
+              mode === "login" ? "bg-teal-700 text-white" : "text-slate-700 hover:bg-slate-200"
             }`}
           >
             Sign In
@@ -85,7 +89,7 @@ export function AuthPanel() {
               setServerError(null);
             }}
             className={`rounded-md px-3 py-1 text-xs font-medium ${
-              mode === "register" ? "bg-sky-700 text-white" : "text-slate-700 hover:bg-slate-200"
+              mode === "register" ? "bg-teal-700 text-white" : "text-slate-700 hover:bg-slate-200"
             }`}
           >
             Register Patient
@@ -144,7 +148,7 @@ export function AuthPanel() {
             <button
               type="submit"
               disabled={loginForm.formState.isSubmitting}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               {loginForm.formState.isSubmitting ? "Signing in..." : "Sign In"}
             </button>
@@ -210,7 +214,7 @@ export function AuthPanel() {
             <button
               type="submit"
               disabled={registerForm.formState.isSubmitting}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               {registerForm.formState.isSubmitting
                 ? "Creating account..."

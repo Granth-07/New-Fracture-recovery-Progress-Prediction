@@ -8,6 +8,7 @@ SessionInputSource = Literal["live_webcam", "recorded_replay"]
 SessionStatus = Literal["in_progress", "completed", "aborted"]
 FlagSeverity = Literal["info", "warning", "attention"]
 FlagStatus = Literal["open", "acknowledged", "resolved"]
+RepComplianceStatus = Literal["verified_within_rom", "verified_outside_rom", "unverified"]
 
 
 class SessionCreateRequest(BaseModel):
@@ -27,9 +28,11 @@ class SessionCreateRequest(BaseModel):
 class LandmarkPointInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    x: float = Field(ge=-0.25, le=1.25)
-    y: float = Field(ge=-0.25, le=1.25)
-    z: float | None = Field(default=None, ge=-5.0, le=5.0)
+    # MediaPipe Pose can extrapolate off-frame lower-body landmarks beyond [0, 1];
+    # wrist_features.py enforces strict [-0.08, 1.08] bounds on tracked arm/hand joints.
+    x: float = Field(ge=-10.0, le=10.0)
+    y: float = Field(ge=-10.0, le=10.0)
+    z: float | None = Field(default=None, ge=-10.0, le=10.0)
     visibility: float | None = Field(default=None, ge=0.0, le=1.0)
     presence: float | None = Field(default=None, ge=0.0, le=1.0)
 
@@ -136,6 +139,19 @@ class SessionCompleteRequest(BaseModel):
             and self.measured_rom_max_deg < self.measured_rom_min_deg
         ):
             raise ValueError("measured_rom_max_deg must be >= measured_rom_min_deg.")
+        if self.rep_events:
+            if len(self.rep_events) > self.completed_reps:
+                raise ValueError("rep_events count cannot exceed completed_reps.")
+            seen_indices: set[int] = set()
+            for evt in self.rep_events:
+                if evt.rep_index in seen_indices:
+                    raise ValueError(f"Duplicate rep_index {evt.rep_index} in rep_events.")
+                seen_indices.add(evt.rep_index)
+                if evt.rep_index > self.completed_reps:
+                    raise ValueError(
+                        f"rep_index {evt.rep_index} cannot exceed "
+                        f"completed_reps ({self.completed_reps})."
+                    )
         return self
 
 
@@ -151,6 +167,7 @@ class RepEventResponse(BaseModel):
     peak_extension_deg: float | None
     rom_span_deg: float | None
     within_clinician_rom: bool
+    compliance_status: RepComplianceStatus = "unverified"
 
 
 class ClinicianFlagResponse(BaseModel):
@@ -258,6 +275,9 @@ class ExerciseSessionResponse(BaseModel):
     calibration_neutral_deg: float | None
     calibration_std_deg: float | None
     completed_reps: int
+    compliant_reps: int = 0
+    out_of_range_reps: int = 0
+    unverified_reps: int = 0
     prescribed_reps: int
     adherence_ratio: float | None
     measured_rom_min_deg: float | None

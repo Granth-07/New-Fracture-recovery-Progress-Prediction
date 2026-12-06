@@ -34,6 +34,7 @@ def provision_clinician(
         full_name=payload.full_name,
         password_hash=hash_password(payload.password),
         role="clinician",
+        timezone=payload.timezone,
         is_active=True,
     )
     db.add(clinician)

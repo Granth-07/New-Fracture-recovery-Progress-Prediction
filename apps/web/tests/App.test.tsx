@@ -1,9 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { AppProviders, AppRoutes } from "../src/app/App";
+import { WristTrackerPanel } from "../src/features/exercises/WristTrackerPanel";
+import * as mediapipeLoader from "../src/tracking/mediapipeLoader";
+import { HAND_INDICES, POSE_INDICES, type LandmarkPoint } from "../src/tracking";
 
 function jsonResponse(payload: unknown, status = 200, statusText = "OK"): Response {
   return new Response(JSON.stringify(payload), {
@@ -169,7 +173,7 @@ function setupFetchMock(options?: {
 }
 
 describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
-  it("renders navigation links, auth panel, and honest API health status", async () => {
+  it("renders role-aware patient navigation, patient dashboard without DB internals, and honest diagnostics at /diagnostics", async () => {
     setupFetchMock();
 
     render(
@@ -184,19 +188,22 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     expect(screen.getByRole("link", { name: "X-rays" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Exercises" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Progress" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Models" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Clinician Review" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Research" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Diagnostics" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Clinician Review" })).not.toBeInTheDocument();
+    expect(screen.queryByText("connected (sqlite)")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Register Patient" })).toBeInTheDocument();
 
+    // Navigate to secondary developer diagnostics view for raw health/DB dialect telemetry
+    await userEvent.click(screen.getByRole("link", { name: "Diagnostics" }));
     await waitFor(() => {
       expect(screen.getByText("Connected (ok)")).toBeInTheDocument();
     });
-
     expect(screen.getByText("connected (sqlite)")).toBeInTheDocument();
     expect(screen.getAllByText("unavailable").length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByRole("button", { name: "Register Patient" })).toBeInTheDocument();
   });
 
-  it("displays known HTTP status and error detail when health endpoint fails", async () => {
+  it("displays known HTTP status and error detail when diagnostics health endpoint fails", async () => {
     setupFetchMock({
       healthResponse: jsonResponse(
         { detail: "Database check timed out" },
@@ -207,7 +214,7 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
 
     render(
       <AppProviders>
-        <MemoryRouter initialEntries={["/"]}>
+        <MemoryRouter initialEntries={["/diagnostics"]}>
           <AppRoutes />
         </MemoryRouter>
       </AppProviders>,
@@ -218,7 +225,7 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     expect(alert).toHaveTextContent("Database check timed out");
   });
 
-  it("displays clear network error when API server is unreachable", async () => {
+  it("displays clear network error on diagnostics and concise service notice on patient dashboard when API unreachable", async () => {
     setupFetchMock({
       healthResponse: new TypeError("Failed to fetch"),
     });
@@ -231,12 +238,17 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
       </AppProviders>,
     );
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Unable to reach API");
-    expect(alert).toHaveTextContent("/api/v1/health");
+    const patientAlert = await screen.findByRole("alert");
+    expect(patientAlert).toHaveTextContent("Service Temporarily Unavailable");
+    expect(patientAlert).not.toHaveTextContent("connected (sqlite)");
+
+    await userEvent.click(screen.getByRole("link", { name: "Diagnostics" }));
+    const diagAlert = await screen.findByRole("alert");
+    expect(diagAlert).toHaveTextContent("Unable to reach API");
+    expect(diagAlert).toHaveTextContent("/api/v1/health");
   });
 
-  it("shows patient cases with unknown defaults, clears UI on logout, and blocks clinician actions", async () => {
+  it("shows patient cases with unknown defaults, clears UI on logout, and blocks direct /clinician-review access", async () => {
     setupFetchMock({
       meResponse: jsonResponse({
         user: {
@@ -275,24 +287,24 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
 
     render(
       <AppProviders>
-        <MemoryRouter initialEntries={["/xrays"]}>
+        <MemoryRouter initialEntries={["/clinician-review"]}>
           <AppRoutes />
         </MemoryRouter>
       </AppProviders>,
     );
 
+    // Patient visiting /clinician-review directly still hits role authorization guard
+    await waitFor(() => {
+      expect(screen.getByText("Clinician Authorization Required")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("link", { name: "X-rays" }));
     await waitFor(() => {
       expect(screen.getByText("Right Wrist Injury")).toBeInTheDocument();
     });
     expect(screen.getByText("Unknown (pending clinician confirmation)")).toBeInTheDocument();
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("link", { name: "Clinician Review" }));
-    await waitFor(() => {
-      expect(screen.getByText("Clinician Authorization Required")).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("link", { name: "X-rays" }));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
       expect(screen.queryByText("Right Wrist Injury")).not.toBeInTheDocument();
@@ -740,7 +752,10 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     expect(screen.getByTestId("tracker-debug-panel")).toBeInTheDocument();
     expect(screen.getByText(/raw_angle:/)).toBeInTheDocument();
     expect(screen.getByText(/smoothed_angle:/)).toBeInTheDocument();
-    expect(screen.getByText(/fps:/)).toBeInTheDocument();
+    expect(screen.getByText(/^fps:/)).toBeInTheDocument();
+    expect(screen.getByText(/camera_fps:/)).toBeInTheDocument();
+    expect(screen.getByText(/processing_fps:/)).toBeInTheDocument();
+    expect(screen.getByTestId("framing-guidance-panel")).toBeInTheDocument();
     expect(screen.getByText(/10 total reps/)).toBeInTheDocument();
 
     const sideSelect = screen.getByLabelText("Anatomical Side (Required)") as HTMLSelectElement;
@@ -846,6 +861,12 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
           ...sessionBase,
           id: "s4",
           started_at: "2026-12-04T09:00:00Z",
+          completed_reps: 6,
+          compliant_reps: 3,
+          out_of_range_reps: 2,
+          unverified_reps: 1,
+          prescribed_reps: 10,
+          adherence_ratio: 0.3,
           measured_rom_span_deg: 72,
           patient_pain_score: 7,
         },
@@ -931,6 +952,9 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     expect(await screen.findByText(/\+12° ROM \(±5° uncertainty\)/)).toBeInTheDocument();
     expect(await screen.findByText("Patient reported pain 7/10")).toBeInTheDocument();
     expect(screen.getByText(/plan_v1\.flag_pain_threshold >= 6/)).toBeInTheDocument();
+    expect(screen.getByText("6 detected")).toBeInTheDocument();
+    expect(screen.getByText("2 out of range")).toBeInTheDocument();
+    expect(screen.getByText("1 unverified")).toBeInTheDocument();
     expect(screen.getByTestId("progress-trend-chart")).toBeInTheDocument();
     expect(screen.getByTestId("four-layer-session-evidence")).toBeInTheDocument();
   });
@@ -1023,13 +1047,806 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
       </AppProviders>,
     );
 
-    expect(
-      await screen.findByText(/Research Model Comparison & Evaluation Evidence/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Research Overview & Model Comparison/)).toBeInTheDocument();
     expect(await screen.findByTestId("model-chart-exercise_recognition")).toBeInTheDocument();
     expect(await screen.findByText("stgcn")).toBeInTheDocument();
     expect(screen.getByText(/1\.42 ms \(n=3\)/)).toBeInTheDocument();
     expect(screen.getByText(/AUC: unavailable/)).toBeInTheDocument();
     expect(screen.getByText(/orthofrac_resnet18/)).toBeInTheDocument();
+  });
+
+  it("handles prolonged setup, preserves dropout evidence, pauses at buffer limit, and supports incomplete save or restart", async () => {
+    const buildSideOnFrame = (angleDeg: number | null) => {
+      if (angleDeg === null) {
+        return {
+          poseResult: { landmarks: [] },
+          handResult: { landmarks: [] },
+        };
+      }
+      const rad = (angleDeg * Math.PI) / 180;
+      const elbow = { x: 0.25, y: 0.5, visibility: 0.99 };
+      const wrist = { x: 0.49, y: 0.5, visibility: 0.99 };
+      const mcp = { x: wrist.x + 0.14 * Math.cos(rad), y: wrist.y + 0.14 * Math.sin(rad) };
+      const pose: LandmarkPoint[] = Array.from({ length: 33 }, () => ({
+        x: 0,
+        y: 0,
+        visibility: 0,
+      }));
+      pose[POSE_INDICES.RIGHT_ELBOW] = elbow;
+      pose[POSE_INDICES.RIGHT_WRIST] = wrist;
+      const hand: LandmarkPoint[] = Array.from({ length: 21 }, () => ({ x: 0, y: 0 }));
+      hand[HAND_INDICES.WRIST] = wrist;
+      hand[HAND_INDICES.INDEX_MCP] = { x: mcp.x, y: mcp.y - 0.01 };
+      hand[HAND_INDICES.MIDDLE_MCP] = mcp;
+      hand[HAND_INDICES.RING_MCP] = { x: mcp.x, y: mcp.y + 0.01 };
+      hand[HAND_INDICES.PINKY_MCP] = { x: mcp.x, y: mcp.y + 0.02 };
+      return {
+        poseResult: { landmarks: [pose] },
+        handResult: { landmarks: [hand] },
+      };
+    };
+
+    const syntheticFrames = [
+      // 8 bad setup frames (elbow/hand missing) — must NOT enter sequence buffer
+      ...Array.from({ length: 8 }, () => buildSideOnFrame(null)),
+      // 24 calibration frames — still in setup_calibrating (buffer must remain 0)
+      ...Array.from({ length: 24 }, () => buildSideOnFrame(0)),
+      // Frame #25 completes calibration -> ready_neutral (active recording begins here at t=0)
+      buildSideOnFrame(0),
+      // 1 clean flexion-extension cycle (~18 frames)
+      ...Array.from({ length: 4 }, () => buildSideOnFrame(22)),
+      ...Array.from({ length: 5 }, () => buildSideOnFrame(0)),
+      ...Array.from({ length: 4 }, () => buildSideOnFrame(-22)),
+      ...Array.from({ length: 5 }, () => buildSideOnFrame(0)),
+      // 5 dropout frames during active recording — MUST be preserved with valid_mask=false
+      ...Array.from({ length: 5 }, () => buildSideOnFrame(null)),
+      // Trailing frames until maxSequenceFrames=30 reached
+      ...Array.from({ length: 10 }, () => buildSideOnFrame(0)),
+    ];
+
+    let frameCursor = 0;
+    const trackStopSpy = vi.fn();
+    const getUserMediaMock = vi.fn(async () => ({
+      getTracks: () => [{ stop: trackStopSpy }],
+    }));
+    const originalMediaDevices = navigator.mediaDevices;
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { getUserMedia: getUserMediaMock },
+      configurable: true,
+    });
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue(undefined as unknown as void);
+    const loadSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "load")
+      .mockImplementation(() => undefined);
+    const pauseSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => undefined);
+
+    const pendingRafs: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let rafSeq = 0;
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafSeq += 1;
+      pendingRafs.push({ id: rafSeq, cb });
+      return rafSeq;
+    });
+    const cancelRafSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      const idx = pendingRafs.findIndex((item) => item.id === id);
+      if (idx >= 0) {
+        pendingRafs.splice(idx, 1);
+      }
+    });
+
+    let fakeNow = 1000;
+    const perfSpy = vi.spyOn(performance, "now").mockImplementation(() => fakeNow);
+
+    const landmarkerSpy = vi.spyOn(mediapipeLoader, "createWristLandmarkers").mockResolvedValue({
+      delegate: "CPU",
+      handLandmarker: {
+        detectForVideo: () =>
+          syntheticFrames[Math.min(frameCursor, syntheticFrames.length - 1)].handResult as never,
+      } as never,
+      poseLandmarker: {
+        detectForVideo: () =>
+          syntheticFrames[Math.min(frameCursor, syntheticFrames.length - 1)].poseResult as never,
+      } as never,
+      close: vi.fn(),
+    });
+
+    const captured: {
+      sequenceBody: {
+        timestamps_ms: number[];
+        valid_mask: boolean[];
+      } | null;
+      completeBody: {
+        completed_reps: number;
+        stopped_early: boolean;
+        stop_reason: string | null;
+        rep_events: unknown[];
+      } | null;
+    } = {
+      sequenceBody: null,
+      completeBody: null,
+    };
+
+    const sessionStub = {
+      id: "sess-incomplete-1",
+      case_id: "case-1",
+      patient_id: "p-1",
+      plan_id: "plan-1",
+      plan_version_number: 1,
+      plan_exercise_id: "pe-1",
+      exercise_id: "ex-flex",
+      exercise_slug: "wrist_flexion_extension",
+      exercise_name: "Active Wrist Flexion & Extension",
+      affected_side: "right",
+      capture_protocol: "side_on_sagittal_v1",
+      preprocessing_version: "wrist_sagittal_iso_v1",
+      input_source: "live_webcam",
+      status: "completed",
+      started_at: "2026-12-06T00:00:00Z",
+      completed_at: "2026-12-06T00:00:10Z",
+      duration_seconds: 10,
+      frame_count: 30,
+      valid_frame_count: 25,
+      dropped_frame_count: 5,
+      tracking_completeness_ratio: 0.8333,
+      tracking_quality_score: 0.9,
+      is_valid_comparable: true,
+      comparability_note: "Compatible live webcam session.",
+      calibration_neutral_deg: 0,
+      calibration_std_deg: 0,
+      completed_reps: 1,
+      prescribed_reps: 10,
+      adherence_ratio: 0.1,
+      measured_rom_min_deg: -22,
+      measured_rom_max_deg: 22,
+      measured_rom_span_deg: 44,
+      patient_pain_score: 0,
+      patient_pain_notes: null,
+      stopped_early: true,
+      stop_reason: "Recording buffer limit (30 frames) reached; saved incomplete session",
+      analysis_status: "completed",
+      analysis_feature_version: "wrist_features_v1",
+      movement_model_status: "unavailable",
+      analyzed_at: "2026-12-06T00:00:10Z",
+      rep_events: [],
+      flags: [],
+      created_at: "2026-12-06T00:00:00Z",
+      updated_at: "2026-12-06T00:00:10Z",
+    };
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/api/v1/sessions") && method === "POST") {
+        return jsonResponse(sessionStub, 201, "Created");
+      }
+      if (url.endsWith("/sequence") && method === "POST") {
+        captured.sequenceBody = JSON.parse(String(init?.body)) as {
+          timestamps_ms: number[];
+          valid_mask: boolean[];
+        };
+        return jsonResponse(sessionStub);
+      }
+      if (url.endsWith("/complete") && method === "POST") {
+        captured.completeBody = JSON.parse(String(init?.body)) as {
+          completed_reps: number;
+          stopped_early: boolean;
+          stop_reason: string | null;
+          rep_events: unknown[];
+        };
+        return jsonResponse(sessionStub);
+      }
+      if (url.endsWith("/analyze") && method === "POST") {
+        return jsonResponse(sessionStub);
+      }
+      return jsonResponse({ detail: "Unexpected" }, 404, "Not Found");
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const user = userEvent.setup();
+      const { container } = render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={["/exercises?debug=1"]}>
+            <WristTrackerPanel
+              caseId="case-1"
+              planId="plan-1"
+              planVersionNumber={1}
+              planExerciseId="pe-1"
+              exerciseId="ex-flex"
+              caseTitle="Synthetic Test Case"
+              initialAffectedSide="right"
+              targetTotalReps={10}
+              permittedRomMinDeg={-30}
+              permittedRomMaxDeg={30}
+              maxSequenceFrames={30}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Start Webcam" }));
+      await waitFor(() => expect(pendingRafs.length).toBeGreaterThan(0));
+
+      const videoEl = container.querySelector("video") as HTMLVideoElement;
+      Object.defineProperty(videoEl, "readyState", { value: 4, configurable: true });
+      Object.defineProperty(videoEl, "videoWidth", { value: 640, configurable: true });
+      Object.defineProperty(videoEl, "videoHeight", { value: 480, configurable: true });
+      Object.defineProperty(videoEl, "paused", { value: false, configurable: true });
+      Object.defineProperty(videoEl, "ended", { value: false, configurable: true });
+
+      const stepOneFrame = async (idx: number) => {
+        frameCursor = idx;
+        fakeNow += 40;
+        Object.defineProperty(videoEl, "currentTime", {
+          value: (idx + 1) * 0.04,
+          configurable: true,
+        });
+        const nextRaf = pendingRafs.shift();
+        if (nextRaf) {
+          await act(async () => {
+            nextRaf.cb(fakeNow);
+          });
+        }
+      };
+
+      // Feed 32 prolonged-setup frames (8 invalid + 24 calibrating)
+      for (let i = 0; i < 32; i += 1) {
+        await stepOneFrame(i);
+      }
+      expect(screen.getByText("captured_frames: 0/30")).toBeInTheDocument();
+      expect(screen.getByText("calibrating (24/25)")).toBeInTheDocument();
+
+      // Advance remaining frames through calibration -> 1 rep -> 5 dropouts -> hit 30-frame limit
+      for (let i = 32; i < syntheticFrames.length && pendingRafs.length > 0; i += 1) {
+        await stepOneFrame(i);
+      }
+
+      // Assert buffer limit cleanly paused camera, stopped further recording, and preserved rep
+      expect(await screen.findByTestId("buffer-limit-banner")).toBeInTheDocument();
+      expect(trackStopSpy).toHaveBeenCalled();
+      expect(screen.getByText("captured_frames: 30/30")).toBeInTheDocument();
+
+      // Click Save as Incomplete Session and verify payload & dropout preservation
+      await user.click(screen.getByRole("button", { name: "Save as Incomplete Session" }));
+      await waitFor(() => expect(captured.completeBody).not.toBeNull());
+
+      expect(captured.sequenceBody?.timestamps_ms).toHaveLength(30);
+      expect(captured.sequenceBody?.timestamps_ms[0]).toBe(0);
+      expect(captured.sequenceBody?.valid_mask.filter((v) => !v)).toHaveLength(5);
+      expect(captured.completeBody?.stopped_early).toBe(true);
+      expect(captured.completeBody?.completed_reps).toBe(1);
+      expect(captured.completeBody?.rep_events).toHaveLength(1);
+    } finally {
+      Object.defineProperty(navigator, "mediaDevices", {
+        value: originalMediaDevices,
+        configurable: true,
+      });
+      playSpy.mockRestore();
+      loadSpy.mockRestore();
+      pauseSpy.mockRestore();
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+      perfSpy.mockRestore();
+      landmarkerSpy.mockRestore();
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("enforces instruction priority without conflicting guidance during -74.7 deg ROM excursion and preserves incomplete paused data", async () => {
+    const makeFrame = (angleDeg: number | null) => {
+      if (angleDeg === null) {
+        return { poseResult: { landmarks: [] }, handResult: { landmarks: [] } };
+      }
+      const rad = (angleDeg * Math.PI) / 180;
+      const elbow = { x: 0.25, y: 0.5, visibility: 0.98 };
+      const wrist = { x: 0.49, y: 0.5, visibility: 0.98 };
+      const mcp = { x: 0.49 + 0.14 * Math.cos(rad), y: 0.5 + 0.14 * Math.sin(rad) };
+      const pose: LandmarkPoint[] = Array.from({ length: 33 }, () => ({
+        x: 0,
+        y: 0,
+        visibility: 0,
+      }));
+      pose[POSE_INDICES.RIGHT_ELBOW] = elbow;
+      pose[POSE_INDICES.RIGHT_WRIST] = wrist;
+      const hand: LandmarkPoint[] = Array.from({ length: 21 }, () => ({ x: 0, y: 0 }));
+      hand[HAND_INDICES.WRIST] = wrist;
+      hand[HAND_INDICES.INDEX_MCP] = { x: mcp.x, y: mcp.y - 0.01 };
+      hand[HAND_INDICES.MIDDLE_MCP] = mcp;
+      hand[HAND_INDICES.RING_MCP] = { x: mcp.x, y: mcp.y + 0.01 };
+      hand[HAND_INDICES.PINKY_MCP] = { x: mcp.x, y: mcp.y + 0.02 };
+      return { poseResult: { landmarks: [pose] }, handResult: { landmarks: [hand] } };
+    };
+
+    const frames = [
+      // 25 calibration frames -> ready_neutral
+      ...Array.from({ length: 25 }, () => makeFrame(0)),
+      // Half 1 (+30 deg), then cross boundary out-of-range (-74.7 deg)
+      ...Array.from({ length: 5 }, () => makeFrame(30)),
+      ...Array.from({ length: 3 }, () => makeFrame(0)),
+      ...Array.from({ length: 8 }, () => makeFrame(-74.7)),
+    ];
+    const finishCycleFrames = [
+      ...Array.from({ length: 6 }, () => makeFrame(0)),
+      ...Array.from({ length: 3 }, () => makeFrame(0)),
+    ];
+    const allFrames = [...frames, ...finishCycleFrames];
+
+    let frameCursor = 0;
+    const trackStopSpy = vi.fn();
+    const originalMediaDevices = navigator.mediaDevices;
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        getUserMedia: vi.fn(async () => ({
+          getTracks: () => [{ stop: trackStopSpy }],
+        })),
+      },
+      configurable: true,
+    });
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue(undefined as unknown as void);
+    const loadSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "load")
+      .mockImplementation(() => undefined);
+    const pauseSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => undefined);
+
+    const pendingRafs: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let rafSeq = 0;
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafSeq += 1;
+      pendingRafs.push({ id: rafSeq, cb });
+      return rafSeq;
+    });
+    const cancelRafSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      const idx = pendingRafs.findIndex((item) => item.id === id);
+      if (idx >= 0) pendingRafs.splice(idx, 1);
+    });
+
+    let fakeNow = 5000;
+    const perfSpy = vi.spyOn(performance, "now").mockImplementation(() => fakeNow);
+    const landmarkerSpy = vi.spyOn(mediapipeLoader, "createWristLandmarkers").mockResolvedValue({
+      delegate: "CPU",
+      handLandmarker: {
+        detectForVideo: () =>
+          allFrames[Math.min(frameCursor, allFrames.length - 1)].handResult as never,
+      } as never,
+      poseLandmarker: {
+        detectForVideo: () =>
+          allFrames[Math.min(frameCursor, allFrames.length - 1)].poseResult as never,
+      } as never,
+      close: vi.fn(),
+    });
+
+    const capturedCompleteBox: { body: Record<string, unknown> | null } = { body: null };
+    const sessionStub = {
+      id: "sess-priority-1",
+      case_id: "case-1",
+      patient_id: "p-1",
+      plan_id: "plan-1",
+      plan_version_number: 3,
+      plan_exercise_id: "pe-1",
+      exercise_id: "ex-flex",
+      exercise_slug: "wrist_flexion_extension",
+      exercise_name: "Active Wrist Flexion & Extension",
+      affected_side: "right",
+      capture_protocol: "side_on_sagittal_v1",
+      preprocessing_version: "wrist_sagittal_iso_v1",
+      input_source: "live_webcam",
+      status: "completed",
+      started_at: "2026-12-06T00:00:00Z",
+      completed_at: "2026-12-06T00:00:10Z",
+      duration_seconds: 10,
+      frame_count: allFrames.length - 25,
+      valid_frame_count: allFrames.length - 25,
+      dropped_frame_count: 0,
+      tracking_completeness_ratio: 1,
+      tracking_quality_score: 0.95,
+      is_valid_comparable: true,
+      comparability_note: null,
+      calibration_neutral_deg: 0,
+      calibration_std_deg: 0,
+      completed_reps: 1,
+      compliant_reps: 0,
+      out_of_range_reps: 1,
+      prescribed_reps: 10,
+      adherence_ratio: 0,
+      measured_rom_min_deg: -74.7,
+      measured_rom_max_deg: 30,
+      measured_rom_span_deg: 104.7,
+      patient_pain_score: 0,
+      patient_pain_notes: null,
+      stopped_early: true,
+      stop_reason: "Paused",
+      analysis_status: "completed",
+      analysis_feature_version: "wrist_features_v1",
+      movement_model_status: "unavailable",
+      analyzed_at: "2026-12-06T00:00:10Z",
+      rep_events: [],
+      flags: [],
+      created_at: "2026-12-06T00:00:00Z",
+      updated_at: "2026-12-06T00:00:10Z",
+    };
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/api/v1/sessions") && method === "POST") {
+        return jsonResponse(sessionStub, 201, "Created");
+      }
+      if (url.endsWith("/complete") && method === "POST") {
+        capturedCompleteBox.body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return jsonResponse(sessionStub);
+      }
+      return jsonResponse(sessionStub);
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const user = userEvent.setup();
+      const { container } = render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={["/exercises"]}>
+            <WristTrackerPanel
+              caseId="case-1"
+              planId="plan-1"
+              planVersionNumber={3}
+              planExerciseId="pe-1"
+              exerciseId="ex-flex"
+              caseTitle="Priority Check Case"
+              initialAffectedSide="right"
+              targetTotalReps={10}
+              permittedRomMinDeg={-45}
+              permittedRomMaxDeg={45}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Start Webcam" }));
+      await waitFor(() => expect(pendingRafs.length).toBeGreaterThan(0));
+
+      const videoEl = container.querySelector("video") as HTMLVideoElement;
+      Object.defineProperty(videoEl, "readyState", { value: 4, configurable: true });
+      Object.defineProperty(videoEl, "videoWidth", { value: 640, configurable: true });
+      Object.defineProperty(videoEl, "videoHeight", { value: 480, configurable: true });
+      Object.defineProperty(videoEl, "paused", { value: false, configurable: true });
+      Object.defineProperty(videoEl, "ended", { value: false, configurable: true });
+
+      const stepFrame = async (idx: number) => {
+        frameCursor = idx;
+        fakeNow += 40;
+        Object.defineProperty(videoEl, "currentTime", {
+          value: (idx + 1) * 0.04,
+          configurable: true,
+        });
+        const nextRaf = pendingRafs.shift();
+        if (nextRaf) {
+          await act(async () => {
+            nextRaf.cb(fakeNow);
+          });
+        }
+      };
+
+      for (let i = 0; i < frames.length; i += 1) {
+        await stepFrame(i);
+      }
+
+      // While in -74.7 deg excursion, ONLY the out-of-range warning shows; no conflicting continuation cue!
+      const banner = await screen.findByTestId("tracker-priority-instruction");
+      expect(banner).toHaveTextContent(/Motion exceeded clinician-permitted ROM/);
+      expect(container).not.toHaveTextContent(/perform slow controlled repetitions/i);
+
+      // Finish returning to neutral so cycle 1 commits as flagged out-of-range
+      for (let i = frames.length; i < allFrames.length; i += 1) {
+        await stepFrame(i);
+      }
+      expect(screen.getByTestId("compliant-rep-count")).toHaveTextContent("0 / 10");
+      expect(screen.getByTestId("total-detected-cycles")).toHaveTextContent(
+        "Total detected cycles: 1",
+      );
+      expect(screen.getByTestId("total-detected-cycles")).toHaveTextContent("1 out of range");
+
+      // Pause cleanly and save incomplete session -> preserves 1 detected rep with within_clinician_rom: false
+      await user.click(screen.getByRole("button", { name: "Pause Tracking" }));
+      expect(trackStopSpy).toHaveBeenCalled();
+      expect(await screen.findByTestId("manual-pause-banner")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Save as Incomplete Session" }));
+      await waitFor(() => expect(capturedCompleteBox.body).not.toBeNull());
+      expect(capturedCompleteBox.body?.stopped_early).toBe(true);
+      expect(capturedCompleteBox.body?.completed_reps).toBe(1);
+      const savedEvents = capturedCompleteBox.body?.rep_events as Array<{
+        within_clinician_rom: boolean;
+      }>;
+      expect(savedEvents).toHaveLength(1);
+      expect(savedEvents[0].within_clinician_rom).toBe(false);
+    } finally {
+      Object.defineProperty(navigator, "mediaDevices", {
+        value: originalMediaDevices,
+        configurable: true,
+      });
+      playSpy.mockRestore();
+      loadSpy.mockRestore();
+      pauseSpy.mockRestore();
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+      perfSpy.mockRestore();
+      landmarkerSpy.mockRestore();
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("verifies synthetic save request/response flow and Progress UI persistence separately from physical runs", async () => {
+    const persistedSessions: Array<Record<string, unknown>> = [];
+    let latestSequence: Record<string, unknown> | null = null;
+
+    const baseCase = {
+      id: "synthetic-case-1",
+      patient_id: "p-synth",
+      patient_name: "Synthetic Fixture Patient",
+      title: "Synthetic VerificationFixture Case",
+      affected_side: "right",
+      injury_date: null,
+      patient_reported_context: "Labeled synthetic verification fixture.",
+      clinician_confirmed_diagnosis: "Distal radius fracture",
+      treatment_immobilization: "Removable splint",
+      restrictions: "Active flexion/extension within bounds.",
+      diagnosis_confirmed_by_id: "c-1",
+      diagnosis_confirmed_at: "2026-12-06T00:00:00Z",
+      assigned_clinician: { id: "c-1", full_name: "Dr. Clinician" },
+      scans: [],
+      created_at: "2026-12-06T00:00:00Z",
+      updated_at: "2026-12-06T00:00:00Z",
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (url.endsWith("/api/v1/health")) {
+        return jsonResponse(HEALTH_OK);
+      }
+      if (url.endsWith("/api/v1/auth/me")) {
+        return jsonResponse({
+          user: {
+            id: "p-synth",
+            email: "synth@example.com",
+            full_name: "Synthetic Fixture Patient",
+            role: "patient",
+            timezone: "Asia/Kolkata",
+            is_active: true,
+            created_at: "2026-12-06T00:00:00Z",
+          },
+          csrf_token: "csrf-synth",
+          expires_at: "2026-12-07T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/cases")) {
+        return jsonResponse([baseCase]);
+      }
+      if (url.endsWith("/api/v1/exercises")) {
+        return jsonResponse([
+          {
+            id: "ex-flex",
+            slug: "wrist_flexion_extension",
+            name: "Active Wrist Flexion & Extension",
+            anatomical_region: "wrist",
+            description: "Controlled sagittal wrist flexion and extension.",
+            instructions: "Slow flexion and extension.",
+            camera_positioning: "Side-on profile",
+            tracking_support_status: "supported",
+            source: "Rehab protocol reference",
+            clinical_review_status: "Clinician dosage required per case",
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/today-exercises")) {
+        return jsonResponse([
+          {
+            case_id: "synthetic-case-1",
+            case_title: "Synthetic VerificationFixture Case",
+            affected_side: "right",
+            schedule_date: "2026-12-06",
+            schedule_timezone: "Asia/Kolkata",
+            availability: "active",
+            reason: "Active plan in Asia/Kolkata schedule.",
+            plan: {
+              id: "plan-synth",
+              case_id: "synthetic-case-1",
+              version_number: 1,
+              status: "active",
+              created_by_id: "c-1",
+              clinician_id: "c-1",
+              clinician_name: "Dr. Clinician",
+              approved_by_id: "c-1",
+              approved_at: "2026-12-06T00:00:00Z",
+              activated_at: "2026-12-06T00:00:00Z",
+              effective_start_date: "2026-12-06",
+              effective_end_date: "2026-12-20",
+              review_date: "2026-12-13",
+              schedule_timezone: "Asia/Kolkata",
+              permitted_rom_min_deg: -35,
+              permitted_rom_max_deg: 35,
+              restrictions: "Gentle active flexion/extension",
+              stop_instructions: "Stop if pain spikes",
+              clinical_notes: null,
+              status_reason: null,
+              supersedes_plan_id: null,
+              exercises: [],
+              created_at: "2026-12-06T00:00:00Z",
+              updated_at: "2026-12-06T00:00:00Z",
+            },
+            exercises: [
+              {
+                id: "pe-synth",
+                exercise_id: "ex-flex",
+                exercise_slug: "wrist_flexion_extension",
+                exercise_name: "Active Wrist Flexion & Extension",
+                tracking_support_status: "supported",
+                instructions: "Slow flexion and extension.",
+                camera_positioning: "Side-on profile",
+                sort_order: 0,
+                sets: 1,
+                reps_per_set: 1,
+                hold_seconds: 1,
+                frequency_per_day: 1,
+                target_rom_deg: 30,
+                clinician_notes: null,
+              },
+            ],
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/sessions") && method === "POST") {
+        const record = {
+          id: "sess-synth-1",
+          case_id: "synthetic-case-1",
+          patient_id: "p-synth",
+          plan_id: "plan-synth",
+          plan_version_number: 1,
+          plan_exercise_id: "pe-synth",
+          exercise_id: "ex-flex",
+          exercise_slug: "wrist_flexion_extension",
+          exercise_name: "Active Wrist Flexion & Extension",
+          affected_side: "right",
+          capture_protocol: "side_on_sagittal_v1",
+          preprocessing_version: "wrist_sagittal_iso_v1",
+          input_source: "live_webcam",
+          status: "in_progress",
+          started_at: "2026-12-06T12:00:00Z",
+          completed_at: null,
+          duration_seconds: null,
+          frame_count: 0,
+          valid_frame_count: 0,
+          dropped_frame_count: 0,
+          tracking_completeness_ratio: null,
+          tracking_quality_score: null,
+          is_valid_comparable: false,
+          comparability_note: null,
+          calibration_neutral_deg: null,
+          calibration_std_deg: null,
+          completed_reps: 0,
+          prescribed_reps: 1,
+          adherence_ratio: 0,
+          measured_rom_min_deg: null,
+          measured_rom_max_deg: null,
+          measured_rom_span_deg: null,
+          patient_pain_score: null,
+          patient_pain_notes: null,
+          stopped_early: false,
+          stop_reason: null,
+          analysis_status: "pending",
+          analysis_feature_version: null,
+          movement_model_status: "unavailable",
+          analyzed_at: null,
+          rep_events: [],
+          flags: [],
+          created_at: "2026-12-06T12:00:00Z",
+          updated_at: "2026-12-06T12:00:00Z",
+        };
+        persistedSessions.push(record);
+        return jsonResponse(record, 201, "Created");
+      }
+      if (url.includes("/api/v1/sessions/sess-synth-1/sequence") && method === "POST") {
+        latestSequence = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const mask = (latestSequence.valid_mask as boolean[]) ?? [];
+        persistedSessions[0].frame_count = mask.length;
+        persistedSessions[0].valid_frame_count = mask.filter(Boolean).length;
+        persistedSessions[0].dropped_frame_count = mask.filter((v) => !v).length;
+        persistedSessions[0].tracking_completeness_ratio =
+          mask.length > 0 ? Number((mask.filter(Boolean).length / mask.length).toFixed(4)) : 0;
+        return jsonResponse(persistedSessions[0]);
+      }
+      if (url.includes("/api/v1/sessions/sess-synth-1/complete") && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        Object.assign(persistedSessions[0], {
+          status: "completed",
+          completed_at: "2026-12-06T12:00:12Z",
+          completed_reps: body.completed_reps,
+          measured_rom_min_deg: body.measured_rom_min_deg,
+          measured_rom_max_deg: body.measured_rom_max_deg,
+          measured_rom_span_deg: 44,
+          adherence_ratio: Number(body.completed_reps),
+          patient_pain_score: body.patient_pain_score,
+          stopped_early: body.stopped_early,
+          is_valid_comparable: true,
+        });
+        return jsonResponse(persistedSessions[0]);
+      }
+      if (url.includes("/api/v1/sessions/sess-synth-1/analyze") && method === "POST") {
+        persistedSessions[0].analysis_status = "completed";
+        return jsonResponse(persistedSessions[0]);
+      }
+      if (url.includes("/api/v1/cases/synthetic-case-1/sessions")) {
+        return jsonResponse(persistedSessions);
+      }
+      if (url.includes("/api/v1/cases/synthetic-case-1/flags")) {
+        return jsonResponse([]);
+      }
+      if (url.includes("/api/v1/cases/synthetic-case-1/trend")) {
+        return jsonResponse({
+          case_id: "synthetic-case-1",
+          case_title: "Synthetic VerificationFixture Case",
+          exercise_id: "ex-flex",
+          exercise_name: "Active Wrist Flexion & Extension",
+          affected_side: "right",
+          capture_protocol: "side_on_sagittal_v1",
+          total_completed_sessions: persistedSessions.length,
+          comparable_session_count: persistedSessions.length,
+          excluded_session_count: 0,
+          baseline_required_sessions: 3,
+          baseline_status: "insufficient_baseline_data",
+          baseline: null,
+          latest_change: null,
+          comparable_sessions: persistedSessions,
+          excluded_sessions: [],
+          open_flags_count: 0,
+          clinical_notice: "Functional rehabilitation only; synthetic fixture test.",
+          outcome_forecasting_status: "unavailable",
+        });
+      }
+      return jsonResponse({ detail: "Not found" }, 404, "Not Found");
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(
+        <AppProviders>
+          <MemoryRouter initialEntries={["/exercises"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AppProviders>,
+      );
+
+      // Submit an explicitly stopped-early check-in / session through the real UI workflow
+      await user.click(await screen.findByRole("button", { name: "Start Webcam Session" }));
+      await user.click(await screen.findByLabelText(/Session stopped early due to pain/));
+      await user.type(
+        screen.getByLabelText(/Symptom \/ Stop Notes/),
+        "Synthetic E2E fixture verification check",
+      );
+      await user.click(screen.getByRole("button", { name: "Save Completed Session" }));
+
+      expect(await screen.findByText(/Session saved \(0\/1 reps/)).toBeInTheDocument();
+      expect(persistedSessions).toHaveLength(1);
+      expect(persistedSessions[0].stopped_early).toBe(true);
+      expect(persistedSessions[0].analysis_status).toBe("completed");
+      expect(latestSequence).toBeNull(); // stopped early check-in cleanly omitted empty sequence
+
+      await user.click(screen.getByRole("link", { name: "Open Functional Progress Dashboard" }));
+      expect(await screen.findByText(/insufficient_baseline_data/)).toBeInTheDocument();
+      expect(await screen.findByTestId("four-layer-session-evidence")).toBeInTheDocument();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

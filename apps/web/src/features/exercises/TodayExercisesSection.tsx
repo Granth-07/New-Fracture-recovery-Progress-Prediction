@@ -112,6 +112,7 @@ export function TodayExercisesSection() {
                   <h3 className="text-base font-semibold text-slate-900">{entry.case_title}</h3>
                   <p className="text-xs text-slate-500">
                     Side: {entry.affected_side} · Date: {entry.as_of_date}
+                    {entry.schedule_timezone ? ` (${entry.schedule_timezone})` : ""}
                   </p>
                 </div>
                 <span
@@ -187,16 +188,16 @@ export function TodayExercisesSection() {
                     return (
                       <div
                         key={ex.id}
-                        className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 text-sm"
+                        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h4 className="font-semibold text-slate-900">{ex.exercise_name}</h4>
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${
+                              className={`rounded-md border px-2 py-0.5 font-mono text-xs font-semibold ${
                                 ex.tracking_support_status === "supported"
-                                  ? "bg-sky-100 text-sky-900"
-                                  : "bg-amber-100 text-amber-900"
+                                  ? "border-teal-200 bg-teal-50 text-teal-900"
+                                  : "border-amber-200 bg-amber-50 text-amber-900"
                               }`}
                             >
                               Tracking: {ex.tracking_support_status}
@@ -207,7 +208,7 @@ export function TodayExercisesSection() {
                                 onClick={() =>
                                   setActiveTrackerKey(isTrackerOpen ? null : trackerKey)
                                 }
-                                className="rounded-lg bg-sky-700 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-800"
+                                className="rounded-md bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
                               >
                                 {isTrackerOpen ? "Close Webcam Session" : "Start Webcam Session"}
                               </button>

@@ -25,6 +25,11 @@ export function ClinicianPlanEditor({ caseId }: { caseId: string }) {
   const [startDate, setStartDate] = useState("2026-12-04");
   const [endDate, setEndDate] = useState("2026-12-18");
   const [reviewDate, setReviewDate] = useState("2026-12-11");
+  const [scheduleTimezone, setScheduleTimezone] = useState(
+    () =>
+      (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "") ||
+      "UTC",
+  );
   const [restrictions, setRestrictions] = useState("");
   const [stopInstructions, setStopInstructions] = useState("");
   const [clinicalNotes, setClinicalNotes] = useState("");
@@ -56,6 +61,7 @@ export function ClinicianPlanEditor({ caseId }: { caseId: string }) {
         effective_start_date: startDate || null,
         effective_end_date: endDate || null,
         review_date: reviewDate || null,
+        schedule_timezone: scheduleTimezone.trim() || null,
         permitted_rom_min_deg: romMinDeg.trim() ? Number(romMinDeg) : null,
         permitted_rom_max_deg: romMaxDeg.trim() ? Number(romMaxDeg) : null,
         restrictions: restrictions.trim() || null,
@@ -324,6 +330,20 @@ export function ClinicianPlanEditor({ caseId }: { caseId: string }) {
           />
         </div>
 
+        <div>
+          <label htmlFor={`plan-tz-${caseId}`} className="block text-xs font-medium">
+            Schedule Timezone (IANA)
+          </label>
+          <input
+            id={`plan-tz-${caseId}`}
+            type="text"
+            value={scheduleTimezone}
+            onChange={(e) => setScheduleTimezone(e.target.value)}
+            placeholder="e.g. Asia/Kolkata"
+            className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+          />
+        </div>
+
         <div className="sm:col-span-3">
           <label htmlFor={`plan-rest-${caseId}`} className="block text-xs font-medium">
             Permitted ROM &amp; Movement Restrictions (required for approval)
@@ -356,7 +376,7 @@ export function ClinicianPlanEditor({ caseId }: { caseId: string }) {
           <button
             type="submit"
             disabled={saveDraftMutation.isPending}
-            className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {saveDraftMutation.isPending
               ? "Saving..."
@@ -414,7 +434,7 @@ export function ClinicianPlanEditor({ caseId }: { caseId: string }) {
                   <button
                     type="button"
                     onClick={() => approveMutation.mutate({ planId: plan.id, activate: false })}
-                    className="rounded bg-sky-700 px-2.5 py-1 font-medium text-white hover:bg-sky-800"
+                    className="rounded bg-teal-700 px-2.5 py-1 font-medium text-white hover:bg-teal-800"
                   >
                     Approve Plan
                   </button>

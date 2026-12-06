@@ -122,7 +122,7 @@ function ClinicianCaseReviewCard({ wristCase }: { wristCase: CaseResponse }) {
               </p>
               <Link
                 to={`/scans/${scan.id}`}
-                className="mt-1 inline-block text-xs font-semibold text-sky-700 hover:underline"
+                className="mt-1 inline-block text-xs font-semibold text-teal-700 hover:underline"
               >
                 Open X-ray results, annotation &amp; review
               </Link>
@@ -227,7 +227,7 @@ function ClinicianCaseReviewCard({ wristCase }: { wristCase: CaseResponse }) {
           <button
             type="submit"
             disabled={mutation.isPending}
-            className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {mutation.isPending ? "Saving..." : "Save Clinician Confirmation"}
           </button>
@@ -241,7 +241,7 @@ function ClinicianCaseReviewCard({ wristCase }: { wristCase: CaseResponse }) {
           <h4 className="text-sm font-semibold text-slate-900">
             Session Review Flags ({flagsQuery.data?.length ?? 0})
           </h4>
-          <Link to="/progress" className="text-xs font-semibold text-sky-700 hover:underline">
+          <Link to="/progress" className="text-xs font-semibold text-teal-700 hover:underline">
             Open Full Progress Charts
           </Link>
         </div>
@@ -265,7 +265,7 @@ function ClinicianCaseReviewCard({ wristCase }: { wristCase: CaseResponse }) {
                   <button
                     type="button"
                     onClick={() => flagMutation.mutate({ flagId: flag.id, status: "acknowledged" })}
-                    className="rounded bg-sky-700 px-2 py-1 text-white hover:bg-sky-800"
+                    className="rounded bg-teal-700 px-2 py-1 text-white hover:bg-teal-800"
                   >
                     Acknowledge
                   </button>
@@ -340,7 +340,7 @@ function AdminCaseAssignmentRow({
           type="button"
           disabled={!selectedClinician || assignMutation.isPending}
           onClick={() => assignMutation.mutate(selectedClinician)}
-          className="rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
         >
           {assignMutation.isPending ? "Assigning..." : "Assign"}
         </button>
@@ -458,7 +458,7 @@ function AdminProvisionClinicianPanel() {
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               {mutation.isPending ? "Creating..." : "Provision Clinician Account"}
             </button>

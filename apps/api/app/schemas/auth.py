@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.timezone import validate_iana_timezone
+
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -20,6 +22,7 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=5, max_length=255)
     full_name: str = Field(min_length=2, max_length=150)
     password: str = Field(min_length=8, max_length=128)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
 
     @field_validator("email")
     @classmethod
@@ -33,6 +36,11 @@ class RegisterRequest(BaseModel):
         if len(cleaned) < 2:
             raise ValueError("Full name must be at least 2 characters.")
         return cleaned
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
 
 
 class LoginRequest(BaseModel):
@@ -53,6 +61,7 @@ class ProvisionClinicianRequest(BaseModel):
     email: str = Field(min_length=5, max_length=255)
     full_name: str = Field(min_length=2, max_length=150)
     password: str = Field(min_length=8, max_length=128)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
 
     @field_validator("email")
     @classmethod
@@ -67,6 +76,22 @@ class ProvisionClinicianRequest(BaseModel):
             raise ValueError("Full name must be at least 2 characters.")
         return cleaned
 
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
+
+
+class UpdateTimezoneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    timezone: str = Field(min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
+
 
 class UserPublic(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
@@ -75,6 +100,7 @@ class UserPublic(BaseModel):
     email: str
     full_name: str
     role: Literal["patient", "clinician", "admin"]
+    timezone: str
     is_active: bool
     created_at: datetime
 
