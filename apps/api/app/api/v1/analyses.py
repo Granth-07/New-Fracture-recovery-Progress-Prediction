@@ -37,9 +37,7 @@ def _load_scan_and_case_or_404(db: Session, scan_id: str) -> tuple[XrayScan, Wri
     return scan, case
 
 
-def _assert_scan_read_or_trigger_access(
-    db: Session, case: WristCase, auth: AuthContext
-) -> None:
+def _assert_scan_read_or_trigger_access(db: Session, case: WristCase, auth: AuthContext) -> None:
     is_owner = auth.user.role == "patient" and case.patient_id == auth.user.id
     is_assigned = auth.user.role == "clinician" and _is_clinician_assigned(
         db, case.id, auth.user.id

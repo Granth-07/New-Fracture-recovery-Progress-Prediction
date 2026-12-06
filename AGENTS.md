@@ -22,17 +22,17 @@ Do not expand to other body regions or add unrelated modules without a request.
 
 ## Intended patient journey
 
-1. Patient registers and signs in.
+1. Patient registers and signs in (or explores the isolated non-clinical sample demo).
 2. Patient creates a wrist case and uploads a doctor-provided X-ray, optionally with a report.
-3. Supported experimental image analysis produces findings, or an explicit unavailable/uncertain result.
-4. An assigned authenticated clinician confirms or corrects diagnosis, location and restrictions.
-5. The clinician approves a versioned exercise plan.
-6. Patient views today's approved exercises and performs them with webcam guidance.
+3. Supported experimental image analysis produces findings, or an explicit unavailable/uncertain result, used only for informational/educational context and never as exercise clearance.
+4. Patient uploads their doctor-provided rehabilitation prescription/instructions (PDF, JPEG, PNG, or TXT) or transcribes them manually, attributing the source professional and prescription date.
+5. Patient reviews extracted details (highlighted source references and missing/ambiguous/conflicting fields) and saves; the application deterministically maps supported exercises (`wrist_catalog_map_v1`) into an organized schedule (`ready_from_prescription`) or locks it (`needs_clarification`). Existing clinician-approved plans and historical reviewer records remain preserved.
+6. Patient opens **Your exercise plan** and performs permitted, tracking-supported exercises with webcam guidance.
 7. The system saves measured movement, adherence, tracking quality and patient-reported symptoms.
-8. Patient and clinician review functional changes across comparable sessions.
-9. Clinician reviews flags and changes the plan when appropriate.
+8. Patient reviews functional changes across comparable sessions in Progress history.
+9. Account/security administration remains restricted to `admin`; primary patient navigation omits the clinician portal.
 
-Required product screens: authentication, dashboard, wrist case, X-ray upload/results, today's exercises, live exercise, session summary, progress history, clinician case/plan review and research model comparison. Use real API-backed data and honest loading, empty, unavailable and error states.
+Required product screens: authentication (with isolated demo mode), dashboard, wrist case, X-ray upload/results, prescription upload & editable review, **Your exercise plan**, live exercise, session summary, progress history, account administration, and research model comparison. Use real API-backed data and honest loading, empty, unavailable and error states.
 
 ## Non-negotiable clinical and scientific boundaries
 
@@ -43,9 +43,10 @@ Required product screens: authentication, dashboard, wrist case, X-ray upload/re
 - X-ray classification and localization are different capabilities. Exact localization requires reviewed boxes/masks and a validated detector/segmenter. A class label, image-center box or saliency heatmap is not a fracture location.
 - A clinician's annotation is labeled as clinician-entered, never as AI detection.
 - Missing models return unavailable. Never create mock checkpoints or hardcoded predictions.
-- X-ray findings cannot activate exercises. Plan approval, restrictions and progression require an authorized clinician.
-- A patient's upload of a report or doctor's name does not grant clinician privileges or constitute authenticated approval.
-- Do not prescribe universal exercise dosage, ROM limits or post-injury schedules. Store clinician-approved values.
+- Keep three sources strictly distinct: (A) experimental X-ray model findings/educational info, (B) doctor-provided rehabilitation instructions (`patient_reported` unless verified by an in-app clinician), and (C) application-generated schedule organization (`Prepared from the instructions you provided`).
+- X-ray findings or radiology fracture reports alone cannot activate exercises or substitute for a rehabilitation prescription.
+- A patient's upload or confirmation does not grant clinician privileges or forge `approved_by_id`. Only enforce ROM limits explicitly recorded in the prescription or plan; treat missing ROM limits as `unknown` without claiming compliance within a doctor's permitted range.
+- Do not prescribe universal exercise dosage, ROM limits or post-injury schedules. Never auto-fill missing values, add strengthening, escalate dosage, or substitute exercises.
 - Preserve unknown diagnosis, side, dates and treatment information as unknown; do not guess.
 - Do not infer anatomical side from screen orientation alone.
 - Never train or display biological healing stages such as Early/Mid/Late/Remodelling from heuristic ROM bands.
@@ -248,8 +249,8 @@ Python/TypeScript feature parity must use the same fixtures and agree within 0.5
 
 ## Functional progress and plan behavior
 
-- Plan states: draft, approved, active, paused, completed, superseded. Define valid transitions and permission checks explicitly.
-- Store clinician, approval time, effective period, restrictions, dosage, symptom stop instructions and review date.
+- Plan states: `draft`, `approved`, `active`, `needs_clarification`, `ready_from_prescription`, `paused`, `completed`, `superseded` (mapped to patient workflow states including `instructions_needed`, `needs_clarification`, `ready_from_prescription`, `scheduled`, `paused`, `completed`, `superseded`). Define valid transitions, source provenance (`plan_source`, `source_verification_status`), and permission checks explicitly.
+- Store source attribution (prescription document/reviewer or legacy clinician), original extracted snapshot vs. reviewed values, prescription/effective/review dates, restrictions, dosage, stop instructions, and `catalog_mapping_version`. Never reuse `approved_by_id` for patient-reported plans.
 - Never silently change an active plan after a new scan or model output.
 - Compare sessions only within compatible exercise, side, capture protocol and measurement definitions.
 - Baseline: first three valid comparable sessions; show insufficient baseline data before that.

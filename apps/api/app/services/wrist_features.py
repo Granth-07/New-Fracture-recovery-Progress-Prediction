@@ -199,11 +199,7 @@ def compute_sequence_features(
         valid_count += 1
         quality_scores.append(res.tracking_quality_score)
 
-        dt_ms = (
-            min(250.0, max(5.0, ts_ms - last_valid_ts))
-            if last_valid_ts is not None
-            else 33.3
-        )
+        dt_ms = min(250.0, max(5.0, ts_ms - last_valid_ts)) if last_valid_ts is not None else 33.3
         last_valid_ts = ts_ms
         alpha = min(0.85, max(0.1, 1.0 - math.exp(-(dt_ms / 1000.0) / ema_tau_sec)))
 

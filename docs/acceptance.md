@@ -10,7 +10,7 @@
 | **2. Auth, Cases & Private Scans** | Argon2id, HttpOnly/CSRF cookies, clinician provisioning, private storage, deletion | **PASS** | — |
 | **3. Dataset Audit** | Reproducible audit of `OrthoFrac-XR` (`1,493` images, `0` decode failures) | **PASS (Audit Complete)** | Dataset lacks patient IDs, wrist-only labels, views, follow-up dates, boxes |
 | **4. X-Ray Baseline & Review** | Exploratory ResNet18 ONNX baseline, clinician review & manual annotation UI | **PASS (Software & UI)** | **Wrist-specific X-ray validation unmet** (`wrist_isolated=false`, `subject_independent=false`); **AI localization `unavailable`** |
-| **5. Catalog & Versioned Plans** | Clinician-only approval/activation lifecycle (`draft -> approved -> active -> ...`) | **PASS** | Universal dosing/ROM limits intentionally omitted; clinician-supplied |
+| **5. Catalog & Patient-First Prescriptions / Plans** | Prescription upload (`.pdf`/`.jpg`/`.png`/`.txt` private storage, `pypdf` local extraction with source references), manual entry, editable review, deterministic catalog mapping (`wrist_catalog_map_v1`), `needs_clarification` / `ready_from_prescription` states, plus preserved legacy clinician-approved lifecycle | **PASS** | Universal dosing/ROM limits intentionally omitted; unknown ROM bounds remain `unknown` (`unverified` rep status); patient-reported instructions never masquerade as clinician verification |
 | **6. Browser Wrist Tracking** | Deterministic side-on calibration, EMA, hysteresis, dropout pause, priority instructions, manual pause, out-of-range cycle latching, replay, reproducible `setup:mediapipe` | **PASS (Synthetic & UI)** | **Physical live 10-rep human webcam acceptance test PENDING**; goniometer accuracy unvalidated |
 | **7. Sessions & Progress Trends** | Bounded landmark uploads, TS/Python parity (`<0.5°`), server-enforced 3-state rep compliance (`verified_within_rom` / `verified_outside_rom` / `unverified`) with unique event validation and honest adherence, 3-session baseline, review flags, authorized deletion | **PASS** | Functional ROM only (never bone union); `outcome_forecasting` **`unavailable`** |
 | **8. Movement Research Models** | Protocol, extraction, subject-level splits, feature baseline, ST-GCN, BiLSTM, Transformer + ONNX export | **PASS (Synthetic Pipeline)** | **Real movement training BLOCKED** (no consented movement dataset `ml/data/raw/movement/manifest.csv`) |
@@ -65,3 +65,15 @@
 | Counting pauses when hand leaves frame | **OBSERVED (PASS)** | Entered `state=paused_dropout` cleanly without dropping or overwriting earlier reps, pausing cleanly at `7200 / 7200` (`paused_limit_reached`) |
 | Safe reacquisition without extra rep | **PARTIAL** | Observed `Reacquiring landmarks safely (1/5..2/5)...`; dedicated post-10-rep dropout->reacquire check remains pending |
 | Session saves & appears on Progress | **PENDING (READY AFTER FIX)** | Real 7,200-frame save caught HTTP `422` (`<=1.25` Pose bound); schema fix (`[-10, 10]`) verified via pytest (`test_sequence_upload_accepts_extrapolated_off_frame_pose_landmarks`), `0` physical rows persisted yet |
+
+
+## 2026-12-07 — Exercise approval guidance
+
+Patient exercise pages now explain who approves a plan, show assigned clinician information from the authorized cases endpoint, distinguish missing assignment from loading/unavailable assignment, and link to case details. Human-readable availability labels replace raw status codes. A manual refresh and 30-second foreground refresh update assignment/plan status after clinician actions. The clinician review header explains Approve versus Approve & Activate. No notification delivery is claimed or implemented.
+
+Approval workflow: administrator provisions/assigns a clinician via Clinician Review; assigned clinician completes and saves the case plan and chooses Approve & Activate when appropriate; patient returns to Exercises and refreshes status. Future-dated/paused/expired plans remain gated. An earlier test case approval does not approve another patient's case.
+
+No database, prescription, role, approval, or session authorization changes. No patient case was approved by the coding agent. Physical webcam and clinical validation gates remain unchanged.
+
+Validation: 27 frontend tests passed (including 3 new approval-guidance tests); original paused-state assertion updated for readable label. Typecheck passed. Live clinician-to-patient browser walkthrough was not performed in this change.
+`nFinal checks: production build and changed-file formatting passed; ESLint 0 errors (one existing warning). Live approval walkthrough remains unverified.

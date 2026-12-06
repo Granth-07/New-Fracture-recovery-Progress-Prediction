@@ -1,21 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
   formatPatientErrorMessage,
   getTodayExercises,
   listExerciseCatalog,
-  prepareCasePlanDraft,
+  resolveApiUrl,
+  transitionPlan,
   type TodayExercisesResponse,
 } from "../../lib/api";
 import { useAuth } from "../auth/AuthContext";
+import { ApprovalGuidance } from "./ApprovalGuidance";
+import { availabilityLabel } from "./availabilityLabel";
 import { WristTrackerPanel } from "./WristTrackerPanel";
 
 function availabilityBadgeClass(availability: TodayExercisesResponse["availability"]): string {
   switch (availability) {
     case "active":
+    case "ready_from_prescription":
       return "border-emerald-300 bg-emerald-50 text-emerald-900";
+    case "needs_clarification":
     case "paused":
     case "expired":
       return "border-rose-300 bg-rose-50 text-rose-900";
@@ -29,14 +34,15 @@ export function TodayExercisesSection() {
   const [searchParams] = useSearchParams();
   const debugHarnessMode = searchParams.get("debug") === "1";
   const queryClient = useQueryClient();
-  const [draftMsg, setDraftMsg] = useState<string | null>(null);
-  const [draftErr, setDraftErr] = useState<string | null>(null);
+  const [planActionMsg, setPlanActionMsg] = useState<string | null>(null);
+  const [planActionErr, setPlanActionErr] = useState<string | null>(null);
   const [activeTrackerKey, setActiveTrackerKey] = useState<string | null>(null);
 
   const todayQuery = useQuery({
     queryKey: ["today-exercises"],
     queryFn: getTodayExercises,
-    enabled: user?.role === "patient",
+    enabled: Boolean(user),
+    refetchInterval: 30000,
   });
 
   const catalogQuery = useQuery({
@@ -45,19 +51,25 @@ export function TodayExercisesSection() {
     enabled: Boolean(user),
   });
 
-  const prepareMutation = useMutation({
-    mutationFn: (caseId: string) => prepareCasePlanDraft(caseId),
+  const planTransitionMutation = useMutation({
+    mutationFn: ({
+      planId,
+      action,
+      reason,
+    }: {
+      planId: string;
+      action: "pause" | "resume";
+      reason?: string;
+    }) => transitionPlan(planId, action, reason),
     onSuccess: (plan) => {
-      setDraftErr(null);
-      setDraftMsg(
-        `Prepared draft plan v${plan.version_number} (${plan.status}). It remains inactive until your assigned clinician reviews and approves it.`,
-      );
+      setPlanActionErr(null);
+      setPlanActionMsg(`Updated plan v${plan.version_number} status to '${plan.status}'.`);
       void queryClient.invalidateQueries({ queryKey: ["today-exercises"] });
       void queryClient.invalidateQueries({ queryKey: ["case-plans", plan.case_id] });
     },
     onError: (err) => {
-      setDraftMsg(null);
-      setDraftErr(formatPatientErrorMessage(err, "Failed to prepare draft plan."));
+      setPlanActionMsg(null);
+      setPlanActionErr(formatPatientErrorMessage(err, "Unable to update exercise plan status."));
     },
   });
 
@@ -67,46 +79,83 @@ export function TodayExercisesSection() {
 
   return (
     <div className="space-y-6">
-      {user.role === "patient" && (
-        <section className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Today&apos;s Approved Exercises
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Only exercises from an active, clinician-approved plan within its effective period
-              appear here. X-ray classifications never activate exercises.
-            </p>
-            {draftMsg && (
-              <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{draftMsg}</p>
-            )}
-            {draftErr && (
-              <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
-                {draftErr}
+      <section className="space-y-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Your exercise plan</h2>
+              <p className="mt-1 text-xs text-slate-600">
+                Organized strictly from your recorded doctor&apos;s instructions (or existing
+                clinician-verified plan). Only permitted and tracking-supported exercises enable
+                live webcam guidance.
               </p>
-            )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={todayQuery.isFetching}
+                onClick={() => {
+                  void todayQuery.refetch();
+                }}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {todayQuery.isFetching ? "Refreshing..." : "Refresh schedule status"}
+              </button>
+              <Link
+                to="/xrays"
+                className="rounded-md bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800"
+              >
+                Add doctor&apos;s instructions
+              </Link>
+            </div>
           </div>
-
-          {todayQuery.isLoading && (
-            <p className="text-sm text-slate-600">Loading today&apos;s exercise plan...</p>
+          {planActionMsg && (
+            <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-900">
+              {planActionMsg}
+            </p>
           )}
-          {todayQuery.error && (
-            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm">
-              {formatPatientErrorMessage(
-                todayQuery.error,
-                "Unable to load today's approved exercises.",
-              )}
-            </div>
+          {planActionErr && (
+            <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
+              {planActionErr}
+            </p>
           )}
+        </div>
 
-          {todayQuery.data && todayQuery.data.length === 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
-              Create a wrist case under X-rays first. Once assigned, your clinician can approve an
-              exercise plan for your case.
-            </div>
-          )}
+        {todayQuery.isLoading && (
+          <p className="text-sm text-slate-600">Loading your exercise schedule...</p>
+        )}
+        {todayQuery.error && (
+          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm">
+            {formatPatientErrorMessage(todayQuery.error, "Unable to load your exercise plan.")}
+          </div>
+        )}
 
-          {todayQuery.data?.map((entry) => (
+        {todayQuery.data && todayQuery.data.length === 0 && (
+          <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
+            Create a wrist case and add your doctor&apos;s instructions under{" "}
+            <Link to="/xrays" className="font-semibold text-teal-700 underline">
+              X-rays &amp; Prescriptions
+            </Link>{" "}
+            to prepare your exercise schedule.
+          </div>
+        )}
+
+        {todayQuery.data?.map((entry) => {
+          const isExecutable =
+            entry.availability === "active" || entry.availability === "ready_from_prescription";
+          const isPatientPrescriptionPlan =
+            entry.plan?.plan_source === "recorded_prescription" ||
+            entry.plan?.plan_source === "demo_prescription";
+          const sourceLabel =
+            entry.plan?.plan_source === "clinician_approved"
+              ? `Clinician-approved plan${entry.plan.clinician_name ? ` (${entry.plan.clinician_name})` : ""}`
+              : entry.plan?.plan_source === "demo_prescription"
+                ? "Synthetic non-clinical sample prescription (Demo Mode)"
+                : entry.prescription
+                  ? `Patient-reported doctor's instructions (${entry.prescription.prescribing_professional ?? "Unspecified"} · ${entry.prescription.prescription_date ?? "Date unset"})`
+                  : "Recorded prescription instructions";
+
+          return (
             <article
               key={entry.case_id}
               className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -122,23 +171,26 @@ export function TodayExercisesSection() {
                 <span
                   className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold ${availabilityBadgeClass(entry.availability)}`}
                 >
-                  {entry.availability}
+                  {availabilityLabel(entry.availability)}
                 </span>
               </div>
 
-              <p className="text-sm text-slate-700">{entry.message}</p>
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800">
+                <p className="font-medium">{entry.message}</p>
+                {(entry.plan || entry.prescription) && (
+                  <p className="mt-1 text-slate-600">
+                    <span className="font-semibold text-slate-800">Source:</span> {sourceLabel}
+                  </p>
+                )}
+              </div>
 
-              {entry.availability === "no_active_plan" && (
-                <button
-                  type="button"
-                  disabled={prepareMutation.isPending}
-                  onClick={() => prepareMutation.mutate(entry.case_id)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {prepareMutation.isPending
-                    ? "Preparing draft..."
-                    : "Prepare Unapproved Draft Template for Clinician Review"}
-                </button>
+              {!isExecutable && (
+                <ApprovalGuidance
+                  caseId={entry.case_id}
+                  availability={entry.availability}
+                  clarificationReasons={entry.clarification_reasons ?? []}
+                  prescription={entry.prescription ?? null}
+                />
               )}
 
               {entry.plan && (
@@ -148,8 +200,12 @@ export function TodayExercisesSection() {
                     {entry.plan.version_number} ({entry.plan.status})
                   </div>
                   <div>
-                    <span className="font-semibold text-slate-900">Approving Clinician:</span>{" "}
-                    {entry.plan.clinician_name ?? "Pending clinician"}
+                    <span className="font-semibold text-slate-900">Source Verification:</span>{" "}
+                    {entry.plan.source_verification_status === "clinician_verified"
+                      ? `Clinician verified${entry.plan.clinician_name ? ` (${entry.plan.clinician_name})` : ""}`
+                      : entry.plan.source_verification_status === "synthetic_demo"
+                        ? "Synthetic demo sample"
+                        : "Patient-reported instructions"}
                   </div>
                   <div>
                     <span className="font-semibold text-slate-900">Effective Period:</span>{" "}
@@ -165,20 +221,72 @@ export function TodayExercisesSection() {
                     {entry.plan.permitted_rom_min_deg !== null &&
                     entry.plan.permitted_rom_max_deg !== null
                       ? `${entry.plan.permitted_rom_min_deg}° to ${entry.plan.permitted_rom_max_deg}°`
-                      : "See clinician restrictions"}
+                      : "Unknown (not specified in prescription)"}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/xrays#prescription-${entry.case_id}`}
+                      className="font-semibold text-teal-700 underline"
+                    >
+                      Review extracted instructions
+                    </Link>
+                    {entry.prescription?.document_url && (
+                      <a
+                        href={resolveApiUrl(entry.prescription.document_url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-teal-700 underline"
+                      >
+                        View prescription
+                      </a>
+                    )}
+                    {isPatientPrescriptionPlan &&
+                      entry.availability === "ready_from_prescription" && (
+                        <button
+                          type="button"
+                          disabled={planTransitionMutation.isPending}
+                          onClick={() =>
+                            planTransitionMutation.mutate({
+                              planId: entry.plan!.id,
+                              action: "pause",
+                              reason: "Paused by patient",
+                            })
+                          }
+                          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Pause plan
+                        </button>
+                      )}
+                    {isPatientPrescriptionPlan && entry.availability === "paused" && (
+                      <button
+                        type="button"
+                        disabled={planTransitionMutation.isPending}
+                        onClick={() =>
+                          planTransitionMutation.mutate({
+                            planId: entry.plan!.id,
+                            action: "resume",
+                            reason: "Resumed by patient",
+                          })
+                        }
+                        className="rounded bg-teal-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-teal-800"
+                      >
+                        Resume plan
+                      </button>
+                    )}
                   </div>
                   <div className="sm:col-span-2 lg:col-span-3">
                     <span className="font-semibold text-slate-900">Restrictions:</span>{" "}
-                    {entry.plan.restrictions ?? "None entered yet"}
+                    {entry.plan.restrictions ?? "None specified"}
                   </div>
                   <div className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-900 sm:col-span-2 lg:col-span-3">
-                    <span className="font-semibold">Patient-Specific Stop Instructions:</span>{" "}
-                    {entry.plan.stop_instructions ?? "Pending clinician entry"}
+                    <span className="font-semibold">Stop Instructions:</span>{" "}
+                    {entry.plan.stop_instructions ??
+                      "Stop immediately if sharp pain or numbness occurs."}
                   </div>
                 </div>
               )}
 
-              {entry.availability === "active" && entry.exercises.length > 0 && (
+              {isExecutable && entry.exercises.length > 0 && (
                 <div className="space-y-3">
                   {entry.exercises.map((ex) => {
                     const trackerKey = `${entry.case_id}:${ex.id}`;
@@ -253,9 +361,9 @@ export function TodayExercisesSection() {
                 </div>
               )}
             </article>
-          ))}
-        </section>
-      )}
+          );
+        })}
+      </section>
 
       {debugHarnessMode && !activeTrackerKey && (
         <WristTrackerPanel
@@ -265,12 +373,14 @@ export function TodayExercisesSection() {
         />
       )}
 
-      {/* Wrist Exercise Catalog Reference */}
+      {/* Wrist Exercise Catalog Educational Reference */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Wrist Exercise Catalog</h2>
+        <h2 className="text-lg font-semibold text-slate-900">
+          Wrist Exercise Catalog (Educational Reference Only)
+        </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Catalog entries describe instructions and camera setup only. No universal dosage or ROM
-          limits are prescribed automatically.
+          Educational descriptions and camera framing guidance only. Exercises remain locked until
+          explicitly covered by your recorded doctor&apos;s prescription or verified plan.
         </p>
 
         {catalogQuery.isLoading && (
@@ -300,7 +410,7 @@ export function TodayExercisesSection() {
                 {item.camera_positioning}
               </p>
               <p className="mt-1 text-slate-500">
-                Source: {item.source} · Review: {item.clinical_review_status}
+                Source: {item.source} · {item.clinical_review_status}
               </p>
             </div>
           ))}

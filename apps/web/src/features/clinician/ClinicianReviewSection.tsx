@@ -530,6 +530,12 @@ export function ClinicianReviewSection() {
           Only cases explicitly assigned to your clinician account appear below. Confirm or correct
           diagnosis, affected side, immobilization details, and restrictions.
         </p>
+        <p className="mt-3 text-sm text-slate-700">
+          To make exercises available to the patient, open the case below, complete and save its
+          exercise plan, then choose Approve &amp; Activate when appropriate. Approve Plan alone
+          leaves the plan awaiting activation. Future-dated plans appear on their scheduled start
+          date. Patients cannot approve their own plans.
+        </p>
       </div>
 
       {casesQuery.isLoading && <p className="text-sm text-slate-600">Loading assigned cases...</p>}

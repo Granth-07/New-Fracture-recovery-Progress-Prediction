@@ -127,9 +127,7 @@ def _setup_active_plan_fixture(tmp_path: Path):
     app = create_app(settings)
 
     seed_user(app, "admin@test.local", "Test Admin", "AdminPass123!", "admin")
-    clin_id = seed_user(
-        app, "clinician.p7@test.local", "Dr. Assigned", "ClinPass123!", "clinician"
-    )
+    clin_id = seed_user(app, "clinician.p7@test.local", "Dr. Assigned", "ClinPass123!", "clinician")
     seed_user(app, "clinician.other@test.local", "Dr. Other", "ClinPass456!", "clinician")
 
     with TestClient(app) as p1, TestClient(app) as p2:

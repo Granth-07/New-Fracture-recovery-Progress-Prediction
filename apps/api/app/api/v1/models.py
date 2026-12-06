@@ -187,8 +187,7 @@ def get_models_comparison(
         outcome_forecasting=OutcomeForecastingSummary(
             status="unavailable",
             reason=str(
-                forecast.get("reason")
-                or "Longitudinal clinical follow-up labels are unavailable."
+                forecast.get("reason") or "Longitudinal clinical follow-up labels are unavailable."
             ),
         ),
         separation_notice=(

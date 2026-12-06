@@ -7,7 +7,7 @@ from app.models.case import (
     WristCase,
     XrayScan,
 )
-from app.models.plan import Exercise, ExercisePlan, PlanExercise
+from app.models.plan import Exercise, ExercisePlan, PlanExercise, RehabilitationPrescription
 from app.models.session import (
     ClinicianReviewFlag,
     ExerciseSession,
@@ -29,6 +29,7 @@ __all__ = [
     "MovementInferenceJob",
     "MovementModelPrediction",
     "PlanExercise",
+    "RehabilitationPrescription",
     "ScanAnalysis",
     "SessionRepEvent",
     "User",

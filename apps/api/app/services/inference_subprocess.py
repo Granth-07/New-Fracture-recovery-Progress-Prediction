@@ -246,9 +246,7 @@ def run_subprocess_inference(
     stderr_text = stderr_bytes.decode("utf-8", errors="replace").strip()
     if proc.returncode != 0:
         detail = (
-            stdout_text
-            or stderr_text
-            or f"Inference process exited with code {proc.returncode}"
+            stdout_text or stderr_text or f"Inference process exited with code {proc.returncode}"
         )
         try:
             parsed = json.loads(stdout_text)

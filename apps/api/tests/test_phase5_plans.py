@@ -69,9 +69,7 @@ def _setup_case_with_assigned_clinician(tmp_path: Path):
     clin_a_id = seed_user(
         app, "clinician.assigned@test.local", "Dr. Assigned", "ClinPass123!", "clinician"
     )
-    seed_user(
-        app, "clinician.other@test.local", "Dr. Unassigned", "ClinPass456!", "clinician"
-    )
+    seed_user(app, "clinician.other@test.local", "Dr. Unassigned", "ClinPass456!", "clinician")
 
     with TestClient(app) as patient_client:
         reg = patient_client.post(

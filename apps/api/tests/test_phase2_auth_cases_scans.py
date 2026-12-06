@@ -428,8 +428,7 @@ def test_patient_upload_isolation_clinician_auth_and_restart_persistence(tmp_pat
         body = persisted_case.json()
         assert body["affected_side"] == "right"
         assert (
-            body["clinician_confirmed_diagnosis"]
-            == "Distal radius fracture (clinician confirmed)"
+            body["clinician_confirmed_diagnosis"] == "Distal radius fracture (clinician confirmed)"
         )
         assert body["restrictions"] == "No heavy lifting; active ROM within comfort"
         assert len(body["scans"]) == 1

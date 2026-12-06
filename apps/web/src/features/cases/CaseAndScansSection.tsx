@@ -16,6 +16,7 @@ import {
   type CaseResponse,
 } from "../../lib/api";
 import { useAuth } from "../auth/AuthContext";
+import { PrescriptionWorkflowPanel } from "../prescriptions/PrescriptionWorkflowPanel";
 
 const createCaseSchema = z.object({
   title: z.string().trim().min(2, "Enter a short case title (at least 2 characters)."),
@@ -118,27 +119,29 @@ export function CaseDetailsCard({
           <dd className="mt-1 font-medium text-slate-900">{wristCase.injury_date ?? "Unknown"}</dd>
         </div>
         <div className="rounded-lg bg-slate-50 p-3">
-          <dt className="text-xs font-medium text-slate-500">Assigned Clinician</dt>
+          <dt className="text-xs font-medium text-slate-500">Clinical Review Archive</dt>
           <dd className="mt-1 font-medium text-slate-900">
-            {wristCase.assigned_clinician ? wristCase.assigned_clinician.full_name : "Unassigned"}
+            {wristCase.assigned_clinician
+              ? `${wristCase.assigned_clinician.full_name} (historical assignment)`
+              : "Patient-first self-managed case"}
           </dd>
         </div>
         <div className="rounded-lg bg-slate-50 p-3">
           <dt className="text-xs font-medium text-slate-500">Clinician-Confirmed Diagnosis</dt>
           <dd className="mt-1 font-medium text-slate-900">
-            {wristCase.clinician_confirmed_diagnosis ?? "Unknown (pending clinician confirmation)"}
+            {wristCase.clinician_confirmed_diagnosis ?? "Not recorded"}
           </dd>
         </div>
         <div className="rounded-lg bg-slate-50 p-3">
           <dt className="text-xs font-medium text-slate-500">Treatment / Immobilization</dt>
           <dd className="mt-1 font-medium text-slate-900">
-            {wristCase.treatment_immobilization ?? "Unknown (pending clinician review)"}
+            {wristCase.treatment_immobilization ?? "See prescription instructions"}
           </dd>
         </div>
         <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
-          <dt className="text-xs font-medium text-slate-500">Movement Restrictions</dt>
+          <dt className="text-xs font-medium text-slate-500">Recorded Restrictions</dt>
           <dd className="mt-1 font-medium text-slate-900">
-            {wristCase.restrictions ?? "Unknown (pending clinician review)"}
+            {wristCase.restrictions ?? "See prescription instructions"}
           </dd>
         </div>
       </dl>
@@ -300,6 +303,8 @@ export function CaseDetailsCard({
         )}
       </div>
 
+      <PrescriptionWorkflowPanel wristCase={wristCase} canEdit={canUpload} />
+
       <div>
         <h4 className="text-sm font-semibold text-slate-900">
           Exercise Plan Version History ({plansQuery.data?.length ?? 0})
@@ -314,7 +319,13 @@ export function CaseDetailsCard({
                 <span>
                   <strong className="text-slate-900">v{plan.version_number}</strong> ·{" "}
                   <span className="font-mono uppercase">{plan.status}</span>
-                  {plan.clinician_name ? ` · ${plan.clinician_name}` : ""}
+                  {plan.plan_source === "clinician_approved" && plan.clinician_name
+                    ? ` · ${plan.clinician_name}`
+                    : plan.plan_source === "recorded_prescription"
+                      ? " · Patient-reported prescription"
+                      : plan.plan_source === "demo_prescription"
+                        ? " · Synthetic demo"
+                        : ""}
                 </span>
                 <span className="text-slate-600">
                   {plan.effective_start_date ?? "Unset"} to {plan.effective_end_date ?? "Open"}

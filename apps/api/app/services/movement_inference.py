@@ -160,8 +160,10 @@ def load_movement_registry(
             )
 
         classes = entry.get("classes")
-        if not isinstance(classes, list) or len(classes) < 2 or not all(
-            isinstance(c, str) and c for c in classes
+        if (
+            not isinstance(classes, list)
+            or len(classes) < 2
+            or not all(isinstance(c, str) and c for c in classes)
         ):
             return None, f"Invalid label schema for model '{entry.get('model_name')}'."
 
@@ -448,8 +450,7 @@ def run_movement_registry_inference(
         probs = [e / denom for e in exps]
 
         class_scores = {
-            cls_name: round(float(probs[idx]), 6)
-            for idx, cls_name in enumerate(model.classes)
+            cls_name: round(float(probs[idx]), 6) for idx, cls_name in enumerate(model.classes)
         }
         best_idx = max(range(len(model.classes)), key=lambda i: probs[i])
         outputs.append(

@@ -261,6 +261,7 @@ class ExerciseSessionResponse(BaseModel):
     capture_protocol: str
     preprocessing_version: str
     input_source: SessionInputSource
+    is_demo_session: bool = False
     status: SessionStatus
     started_at: datetime
     completed_at: datetime | None

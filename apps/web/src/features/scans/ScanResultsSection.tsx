@@ -462,12 +462,16 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
               </Link>
             </p>
             <h2 className="mt-1 text-xl font-semibold text-slate-900">
-              X-Ray Results &amp; Clinician Review — {matchedScan.original_filename}
+              X-Ray Results &amp; Educational Notes — {matchedScan.original_filename}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               {matchedScan.width_px}×{matchedScan.height_px}px ·{" "}
               {Math.round(matchedScan.file_size_bytes / 1024)} KB · Scan Date:{" "}
               {matchedScan.captured_date ?? "Unknown"}
+            </p>
+            <p className="mt-2 rounded bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-950">
+              Experimental image findings only — not a medical diagnosis and not a rehabilitation
+              exercise prescription.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

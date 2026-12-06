@@ -6,6 +6,7 @@ import {
   loginUser,
   logoutUser,
   registerPatient,
+  startIsolatedDemo,
   type AuthSessionResponse,
   type LoginPayload,
   type RegisterPayload,
@@ -18,6 +19,7 @@ interface AuthContextValue {
   error: Error | null;
   signIn: (payload: LoginPayload) => Promise<AuthSessionResponse>;
   register: (payload: RegisterPayload) => Promise<AuthSessionResponse>;
+  startDemo: () => Promise<AuthSessionResponse & { case_id: string }>;
   signOut: () => Promise<void>;
 }
 
@@ -56,6 +58,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  const demoMutation = useMutation({
+    mutationFn: startIsolatedDemo,
+    onSuccess: (session) => {
+      queryClient.clear();
+      queryClient.setQueryData(["auth", "me"], {
+        user: session.user,
+        csrf_token: session.csrf_token,
+        expires_at: session.expires_at,
+      });
+    },
+  });
+
   return (
     <AuthContext.Provider
       value={{
@@ -64,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error: sessionQuery.error,
         signIn: loginMutation.mutateAsync,
         register: registerMutation.mutateAsync,
+        startDemo: demoMutation.mutateAsync,
         signOut: logoutMutation.mutateAsync,
       }}
     >

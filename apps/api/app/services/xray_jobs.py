@@ -114,9 +114,7 @@ def recover_stale_xray_jobs(
 ) -> list[str]:
     """Recover X-ray jobs stuck in 'running' past their worker lease expiration."""
     now = datetime.now(UTC)
-    running_rows = db.scalars(
-        select(ScanAnalysis).where(ScanAnalysis.status == "running")
-    ).all()
+    running_rows = db.scalars(select(ScanAnalysis).where(ScanAnalysis.status == "running")).all()
     requeued_ids: list[str] = []
 
     for row in running_rows:
@@ -332,9 +330,9 @@ def _execute_analysis_job(
             )
         else:
             bundle, unavailable_reason = load_xray_model_bundle(
-            settings,
-            load_sessions=(run_xray_inference is not _DEFAULT_RUN_XRAY),
-        )
+                settings,
+                load_sessions=(run_xray_inference is not _DEFAULT_RUN_XRAY),
+            )
             if bundle is None:
                 raise RuntimeError(unavailable_reason or "Experimental X-ray model unavailable.")
             result = _run_patched_xray_with_timeout(image_path, bundle, timeout_sec)

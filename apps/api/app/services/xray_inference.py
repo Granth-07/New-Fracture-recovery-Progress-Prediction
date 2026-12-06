@@ -210,8 +210,7 @@ def run_xray_inference(image_path: Path, bundle: XrayModelBundle) -> XrayInferen
     best_idx = int(np.argmax(probs))
     max_score = float(probs[best_idx])
     class_scores = {
-        name: round(float(prob), 6)
-        for name, prob in zip(bundle.class_names, probs, strict=True)
+        name: round(float(prob), 6) for name, prob in zip(bundle.class_names, probs, strict=True)
     }
 
     reasons: list[str] = []

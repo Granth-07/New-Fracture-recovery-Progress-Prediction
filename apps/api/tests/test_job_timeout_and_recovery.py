@@ -381,12 +381,16 @@ def test_periodic_reconciliation_without_api_polling_and_duplicate_delivery(
             # Verify no duplicate prediction rows and no stranded running/queued rows remain
             preds = db.query(MovementModelPrediction).filter_by(job_id=ids[1]).all()
             assert len(preds) == 8
-            remaining_active_x = db.query(ScanAnalysis).filter(
-                ScanAnalysis.status.in_(["queued", "running"])
-            ).count()
-            remaining_active_m = db.query(MovementInferenceJob).filter(
-                MovementInferenceJob.status.in_(["queued", "running"])
-            ).count()
+            remaining_active_x = (
+                db.query(ScanAnalysis)
+                .filter(ScanAnalysis.status.in_(["queued", "running"]))
+                .count()
+            )
+            remaining_active_m = (
+                db.query(MovementInferenceJob)
+                .filter(MovementInferenceJob.status.in_(["queued", "running"]))
+                .count()
+            )
             assert remaining_active_x == 0
             assert remaining_active_m == 0
 

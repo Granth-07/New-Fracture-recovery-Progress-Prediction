@@ -368,13 +368,11 @@ def _execute_movement_job(
         else:
             artifact = json.loads(raw_bytes.decode("utf-8"))
             registry, unavailable_reason = load_movement_registry(
-            settings,
-            load_sessions=(run_movement_registry_inference is not _DEFAULT_RUN_MOVEMENT),
-        )
+                settings,
+                load_sessions=(run_movement_registry_inference is not _DEFAULT_RUN_MOVEMENT),
+            )
             if registry is None:
-                raise RuntimeError(
-                    unavailable_reason or "Movement ONNX models became unavailable."
-                )
+                raise RuntimeError(unavailable_reason or "Movement ONNX models became unavailable.")
             predictions = _run_patched_movement_with_timeout(artifact, registry, timeout_sec)
 
         with session_factory() as db:

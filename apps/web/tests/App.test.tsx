@@ -107,6 +107,9 @@ function setupFetchMock(options?: {
     if (url.includes("/api/v1/cases/") && url.endsWith("/plans")) {
       return jsonResponse(options?.plans ?? []);
     }
+    if (url.includes("/api/v1/cases/") && url.endsWith("/prescriptions")) {
+      return jsonResponse([]);
+    }
     if (url.includes("/api/v1/today-exercises")) {
       return jsonResponse(options?.todayExercises ?? []);
     }
@@ -185,7 +188,7 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     );
 
     expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "X-rays" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "X-rays & Prescriptions" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Exercises" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Progress" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Research" })).toBeInTheDocument();
@@ -298,12 +301,12 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
       expect(screen.getByText("Clinician Authorization Required")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("link", { name: "X-rays" }));
+    await user.click(screen.getByRole("link", { name: "X-rays & Prescriptions" }));
     await waitFor(() => {
       expect(screen.getByText("Right Wrist Injury")).toBeInTheDocument();
     });
-    expect(screen.getByText("Unknown (pending clinician confirmation)")).toBeInTheDocument();
-    expect(screen.getByText("Unassigned")).toBeInTheDocument();
+    expect(screen.getByText("Not recorded")).toBeInTheDocument();
+    expect(screen.getByText("Patient-first self-managed case")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
@@ -482,7 +485,7 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/X-Ray Results & Clinician Review/)).toBeInTheDocument();
+      expect(screen.getByText(/X-Ray Results & Educational Notes/)).toBeInTheDocument();
     });
     expect(screen.getByText("AI Localization: unavailable")).toBeInTheDocument();
     expect(await screen.findByText("uncertain (abstained)")).toBeInTheDocument();
@@ -604,7 +607,7 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     );
 
     expect(await screen.findByText("Paused Wrist Case")).toBeInTheDocument();
-    expect(await screen.findByText("paused")).toBeInTheDocument();
+    expect(await screen.findByText("Paused")).toBeInTheDocument();
     expect(await screen.findByText(/Stop if numbness occurs\./)).toBeInTheDocument();
     expect(await screen.findByText(/3 set\(s\) × 10 reps/)).toBeInTheDocument();
     expect(screen.getByText(/Wrist Exercise Catalog/)).toBeInTheDocument();
@@ -1969,6 +1972,290 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
       expect(capturedBodyIsFormData).toBe(true);
       expect(capturedContentType).toBeNull();
       expect(capturedCsrf).toBe("csrf-upload-token");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("supports patient-first prescription upload, editable review, ready_from_prescription with unknown ROM, and isolated demo start", async () => {
+    const sampleCase = {
+      id: "case-rx-ui",
+      patient_id: "p-1",
+      patient_name: "Patient One",
+      title: "Right Wrist Case",
+      affected_side: "right",
+      injury_date: null,
+      patient_reported_context: null,
+      clinician_confirmed_diagnosis: null,
+      treatment_immobilization: null,
+      restrictions: null,
+      diagnosis_confirmed_by_id: null,
+      diagnosis_confirmed_at: null,
+      assigned_clinician: null,
+      scans: [],
+      created_at: "2026-12-06T00:00:00Z",
+      updated_at: "2026-12-06T00:00:00Z",
+    };
+
+    const recordedPrescriptions: unknown[] = [];
+    let currentPlan: Record<string, unknown> | null = null;
+    let demoStarted = false;
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (url.endsWith("/api/v1/health")) {
+        return jsonResponse(HEALTH_OK);
+      }
+      if (url.endsWith("/api/v1/auth/me")) {
+        return jsonResponse({
+          user: {
+            id: "p-1",
+            email: "patient@example.com",
+            full_name: "Patient One",
+            role: "patient",
+            timezone: "UTC",
+            is_demo_account: false,
+            is_active: true,
+            created_at: "2026-12-06T00:00:00Z",
+          },
+          csrf_token: "csrf-rx",
+          expires_at: "2026-12-07T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/cases")) {
+        return jsonResponse([sampleCase]);
+      }
+      if (url.endsWith("/api/v1/exercises")) {
+        return jsonResponse([
+          {
+            id: "ex-flex",
+            slug: "wrist_flexion_extension",
+            name: "Active Wrist Flexion & Extension",
+            anatomical_region: "wrist",
+            description: "Controlled sagittal wrist flexion and extension.",
+            instructions: "Move smoothly within comfort.",
+            camera_positioning: "Side-on profile.",
+            tracking_support_status: "supported",
+            source: "Catalog",
+            clinical_review_status: "template",
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/cases/case-rx-ui/plans")) {
+        return jsonResponse(currentPlan ? [currentPlan] : []);
+      }
+      if (url.endsWith("/api/v1/cases/case-rx-ui/prescriptions") && method === "GET") {
+        return jsonResponse(recordedPrescriptions);
+      }
+      if (url.endsWith("/api/v1/cases/case-rx-ui/prescriptions") && method === "POST") {
+        const rx = {
+          id: "rx-manual-1",
+          case_id: "case-rx-ui",
+          uploaded_by_id: "p-1",
+          source_kind: "manual_entry",
+          source_verification_status: "patient_reported",
+          original_filename: null,
+          mime_type: null,
+          file_size_bytes: null,
+          document_url: null,
+          extraction_status: "manual_entry",
+          document_classification: "manual_entry",
+          raw_extracted_text: null,
+          original_extracted_fields: {},
+          source_references: [],
+          extraction_notes: null,
+          prescribing_professional: "Dr. Ortho Rehab",
+          prescription_date: "2026-12-01",
+          prescribed_side: "right",
+          clearance_status: "cleared_to_start",
+          start_date: "2026-12-02",
+          end_date: "2026-12-30",
+          review_date: null,
+          start_condition: null,
+          immobilization_status: null,
+          permitted_rom_min_deg: null,
+          permitted_rom_max_deg: null,
+          restrictions: "Pain-free gentle motion only.",
+          stop_instructions: "Stop if sharp pain occurs.",
+          exercises: [
+            {
+              raw_name: "Active Wrist Flexion & Extension",
+              catalog_exercise_id: "ex-flex",
+              exercise_slug: "wrist_flexion_extension",
+              exercise_name: "Active Wrist Flexion & Extension",
+              tracking_support_status: "supported",
+              mapping_status: "mapped",
+              mapping_reason: "Matched wrist flexion/extension pattern in wrist_catalog_map_v1.",
+              sets: 1,
+              reps_per_set: 5,
+              hold_seconds: 0,
+              frequency_per_day: 2,
+              target_rom_deg: null,
+              notes: null,
+            },
+          ],
+          clarification_needed_reasons: [],
+          catalog_mapping_version: "wrist_catalog_map_v1",
+          reviewed_by_user_id: "p-1",
+          reviewed_by_name: "Patient One",
+          reviewed_at: "2026-12-06T00:05:00Z",
+          is_demo_sample: false,
+          plan_id: "plan-rx-1",
+          plan_status: "ready_from_prescription",
+          created_at: "2026-12-06T00:05:00Z",
+          updated_at: "2026-12-06T00:05:00Z",
+        };
+        currentPlan = {
+          id: "plan-rx-1",
+          case_id: "case-rx-ui",
+          version_number: 1,
+          status: "ready_from_prescription",
+          plan_source: "recorded_prescription",
+          prescription_id: "rx-manual-1",
+          source_verification_status: "patient_reported",
+          prescription_date: "2026-12-01",
+          reviewed_by_user_id: "p-1",
+          reviewed_at: "2026-12-06T00:05:00Z",
+          catalog_mapping_version: "wrist_catalog_map_v1",
+          clarification_reasons: [],
+          created_by_id: "p-1",
+          clinician_id: null,
+          clinician_name: null,
+          approved_by_id: null,
+          approved_at: null,
+          activated_at: "2026-12-06T00:05:00Z",
+          effective_start_date: "2026-12-02",
+          effective_end_date: "2026-12-30",
+          review_date: null,
+          schedule_timezone: "UTC",
+          permitted_rom_min_deg: null,
+          permitted_rom_max_deg: null,
+          restrictions: "Pain-free gentle motion only.",
+          stop_instructions: "Stop if sharp pain occurs.",
+          clinical_notes:
+            "Prepared from recorded instructions attributed to Dr. Ortho Rehab (2026-12-01).",
+          status_reason: null,
+          supersedes_plan_id: null,
+          exercises: [
+            {
+              id: "pe-rx-1",
+              exercise_id: "ex-flex",
+              exercise_slug: "wrist_flexion_extension",
+              exercise_name: "Active Wrist Flexion & Extension",
+              tracking_support_status: "supported",
+              instructions: "Move smoothly within comfort.",
+              camera_positioning: "Side-on profile.",
+              sort_order: 0,
+              sets: 1,
+              reps_per_set: 5,
+              hold_seconds: 0,
+              frequency_per_day: 2,
+              target_rom_deg: null,
+              clinician_notes: null,
+            },
+          ],
+          created_at: "2026-12-06T00:05:00Z",
+          updated_at: "2026-12-06T00:05:00Z",
+        };
+        recordedPrescriptions.unshift(rx);
+        return jsonResponse({ prescription: rx, plan: currentPlan }, 201, "Created");
+      }
+      if (url.endsWith("/api/v1/today-exercises")) {
+        return jsonResponse([
+          {
+            case_id: "case-rx-ui",
+            case_title: "Right Wrist Case",
+            affected_side: "right",
+            as_of_date: "2026-12-06",
+            schedule_timezone: "UTC",
+            availability: currentPlan ? "ready_from_prescription" : "no_active_plan",
+            patient_workflow_state: currentPlan ? "ready_from_prescription" : "instructions_needed",
+            message: currentPlan
+              ? "Prepared from the instructions you provided (plan v1)."
+              : "Add your doctor's rehabilitation instructions or prescription to organize your exercises.",
+            clarification_reasons: [],
+            prescription:
+              recordedPrescriptions.length > 0
+                ? {
+                    id: "rx-manual-1",
+                    source_kind: "manual_entry",
+                    source_verification_status: "patient_reported",
+                    prescribing_professional: "Dr. Ortho Rehab",
+                    prescription_date: "2026-12-01",
+                    prescribed_side: "right",
+                    clearance_status: "cleared_to_start",
+                    document_classification: "manual_entry",
+                    original_filename: null,
+                    document_url: null,
+                    reviewed_by_name: "Patient One",
+                    reviewed_at: "2026-12-06T00:05:00Z",
+                    catalog_mapping_version: "wrist_catalog_map_v1",
+                    is_demo_sample: false,
+                  }
+                : null,
+            educational_context: [],
+            plan: currentPlan,
+            exercises: currentPlan ? (currentPlan.exercises as unknown[]) : [],
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/demo/start") && method === "POST") {
+        demoStarted = true;
+        return jsonResponse({
+          user_id: "demo-1",
+          email: "demo.sample@rehab.local",
+          full_name: "Demo Patient (Synthetic Sample)",
+          role: "patient",
+          timezone: "UTC",
+          is_demo_account: true,
+          csrf_token: "csrf-demo",
+          expires_at: "2026-12-07T00:00:00Z",
+          case_id: "demo-case-1",
+          prescription_id: "demo-rx-1",
+          plan_id: "demo-plan-1",
+        });
+      }
+      return jsonResponse({ detail: "Not found" }, 404, "Not Found");
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(
+        <AppProviders>
+          <MemoryRouter initialEntries={["/exercises"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AppProviders>,
+      );
+
+      // Initially instructions_needed — never tells patient to ask administrator
+      expect(await screen.findByText("Your exercise plan")).toBeInTheDocument();
+      expect(await screen.findByText("Instructions needed")).toBeInTheDocument();
+      expect(screen.queryByText(/Ask the platform administrator/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Start Webcam Session" }),
+      ).not.toBeInTheDocument();
+
+      // Navigate to X-rays & Prescriptions and record manual doctor instructions without ROM bounds
+      await user.click(screen.getByRole("link", { name: "X-rays & Prescriptions" }));
+      await user.click(await screen.findByRole("button", { name: "Add doctor's instructions" }));
+      await user.click(screen.getByRole("button", { name: "Save & Organize Schedule" }));
+
+      expect(
+        await screen.findByText(
+          /Prepared exercise schedule v1 from your recorded doctor's instructions/,
+        ),
+      ).toBeInTheDocument();
+
+      // Open Exercises and verify source provenance, Unknown ROM display, and unlocked Start control
+      await user.click(screen.getByRole("link", { name: "Exercises" }));
+      expect(await screen.findByText("Ready from recorded prescription")).toBeInTheDocument();
+      expect(screen.getByText(/Prepared from the instructions you provided/)).toBeInTheDocument();
+      expect(screen.getByText(/Unknown \(not specified in prescription\)/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start Webcam Session" })).toBeInTheDocument();
+      expect(demoStarted).toBe(false);
     } finally {
       fetchSpy.mockRestore();
     }

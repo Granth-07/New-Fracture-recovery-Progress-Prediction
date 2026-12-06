@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.db import build_engine, build_session_factory
 from app.core.security import hash_password
 from app.models.case import AuditEvent, WristCase, XrayScan
+from app.models.plan import RehabilitationPrescription
 from app.models.session import ExerciseSession
 from app.models.user import User, UserSession
 from app.schemas.auth import normalize_and_validate_email
@@ -191,13 +192,33 @@ def _verify_storage_consistency() -> int:
                 elif sess.sequence_sha256 and _sha256_file(seq_path) != sess.sequence_sha256:
                     errors.append(f"session {sess.id}: sequence SHA-256 mismatch")
 
+            prescriptions = db.scalars(
+                select(RehabilitationPrescription).where(
+                    RehabilitationPrescription.document_rel_path.is_not(None)
+                )
+            ).all()
+            rx_doc_count = 0
+            for rx in prescriptions:
+                rx_doc_count += 1
+                rel = rx.document_rel_path or ""
+                try:
+                    rx_path = resolve_safe_storage_path(settings.storage_root, rel)
+                except ScanStorageError as exc:
+                    errors.append(f"prescription {rx.id}: unsafe path ({exc.message})")
+                    continue
+                if not rx_path.is_file():
+                    errors.append(f"prescription {rx.id}: missing document file {rel}")
+                elif rx.sha256_hex and _sha256_file(rx_path) != rx.sha256_hex:
+                    errors.append(f"prescription {rx.id}: document SHA-256 mismatch")
+
         if errors:
             for err in errors:
                 print(f"CONSISTENCY_ERROR: {err}", file=sys.stderr)
             return 1
         print(
             f"Storage consistency verified: {scan_count} scan(s), "
-            f"{session_seq_count} session sequence file(s) present and checksum-valid."
+            f"{session_seq_count} session sequence file(s), "
+            f"{rx_doc_count} prescription document(s) present and checksum-valid."
         )
         return 0
     finally:

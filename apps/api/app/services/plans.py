@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 
 from fastapi import HTTPException, status
@@ -7,13 +8,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.timezone import DEFAULT_TIMEZONE, resolve_schedule_date
-from app.models.case import AuditEvent, WristCase
-from app.models.plan import Exercise, ExercisePlan, PlanExercise
+from app.models.case import AuditEvent, ScanAnalysis, WristCase
+from app.models.plan import Exercise, ExercisePlan, PlanExercise, RehabilitationPrescription
 from app.models.user import User
 from app.schemas.plan import (
+    EducationalResourceItem,
     ExercisePlanResponse,
+    PatientWorkflowState,
     PlanCreateOrUpdateRequest,
     PlanExerciseResponse,
+    PrescriptionSummary,
     TodayAvailability,
     TodayExercisesResponse,
 )
@@ -106,10 +110,12 @@ DEFAULT_WRIST_EXERCISES = [
 ]
 
 VALID_PLAN_TRANSITIONS: dict[str, set[str]] = {
-    "draft": {"approved"},
+    "draft": {"approved", "superseded"},
     "approved": {"active", "superseded"},
     "active": {"paused", "completed", "superseded"},
-    "paused": {"active", "completed", "superseded"},
+    "needs_clarification": {"ready_from_prescription", "superseded"},
+    "ready_from_prescription": {"paused", "completed", "superseded"},
+    "paused": {"active", "ready_from_prescription", "completed", "superseded"},
     "completed": set(),
     "superseded": set(),
 }
@@ -168,11 +174,25 @@ def serialize_plan(db: Session, plan: ExercisePlan) -> ExercisePlanResponse:
         for item in sorted(plan.items, key=lambda x: x.sort_order)
     ]
 
+    clarification_reasons = (
+        [str(x) for x in json.loads(plan.clarification_reasons_json)]
+        if plan.clarification_reasons_json
+        else []
+    )
+
     return ExercisePlanResponse(
         id=plan.id,
         case_id=plan.case_id,
         version_number=plan.version_number,
         status=plan.status,  # type: ignore[arg-type]
+        plan_source=plan.plan_source,  # type: ignore[arg-type]
+        prescription_id=plan.prescription_id,
+        source_verification_status=plan.source_verification_status,  # type: ignore[arg-type]
+        prescription_date=plan.prescription_date,
+        reviewed_by_user_id=plan.reviewed_by_user_id,
+        reviewed_at=plan.reviewed_at,
+        catalog_mapping_version=plan.catalog_mapping_version,
+        clarification_reasons=clarification_reasons,
         created_by_id=plan.created_by_id,
         clinician_id=plan.clinician_id,
         clinician_name=clinician_name,
@@ -212,8 +232,7 @@ def _validate_and_build_items(
     ensure_exercise_catalog(db)
     exercise_ids = [item.exercise_id for item in payload.exercises]
     found = {
-        ex.id: ex
-        for ex in db.scalars(select(Exercise).where(Exercise.id.in_(exercise_ids))).all()
+        ex.id: ex for ex in db.scalars(select(Exercise).where(Exercise.id.in_(exercise_ids))).all()
     }
     if len(found) != len(set(exercise_ids)):
         raise HTTPException(
@@ -530,6 +549,66 @@ def transition_plan_status(
     return load_plan_or_404(db, plan.id)
 
 
+def _build_educational_context(db: Session, case: WristCase) -> list[EducationalResourceItem]:
+    analyses = db.scalars(
+        select(ScanAnalysis)
+        .where(ScanAnalysis.case_id == case.id, ScanAnalysis.status == "completed")
+        .order_by(ScanAnalysis.created_at.desc())
+    ).all()
+    latest_label = analyses[0].predicted_label if analyses else None
+    items = [
+        EducationalResourceItem(
+            topic="Imaging findings vs. movement clearance",
+            summary=(
+                "An X-ray or radiology summary shows bone alignment context at one point in time. "
+                "Webcam tracking measures wrist motion (function), not bone union or healing."
+            ),
+            source_basis="Application educational reference",
+            disclaimer="Educational information only — does not prescribe exercises or ROM limits.",
+        )
+    ]
+    basis_parts: list[str] = []
+    if case.clinician_confirmed_diagnosis:
+        basis_parts.append(f"Recorded diagnosis context: {case.clinician_confirmed_diagnosis}")
+    if latest_label:
+        basis_parts.append(f"Experimental X-ray category output: {latest_label} (unvalidated)")
+    if latest_label or case.clinician_confirmed_diagnosis:
+        items.append(
+            EducationalResourceItem(
+                topic="Questions to confirm with your treating doctor or physiotherapist",
+                summary=(
+                    "Ask which specific wrist movements are allowed right now, when cast or splint "
+                    "immobilization ends, how many sets and repetitions to perform per day, and "
+                    "what symptoms require stopping immediately."
+                ),
+                source_basis=" · ".join(basis_parts),
+                disclaimer=(
+                    "Educational checklist only — exercises require your doctor's instructions."
+                ),
+            )
+        )
+    return items
+
+
+def _build_prescription_summary(rx: RehabilitationPrescription) -> PrescriptionSummary:
+    return PrescriptionSummary(
+        id=rx.id,
+        source_kind=rx.source_kind,
+        source_verification_status=rx.source_verification_status,  # type: ignore[arg-type]
+        prescribing_professional=rx.prescribing_professional,
+        prescription_date=rx.prescription_date,
+        prescribed_side=rx.prescribed_side,
+        clearance_status=rx.clearance_status,  # type: ignore[arg-type]
+        document_classification=rx.document_classification,  # type: ignore[arg-type]
+        original_filename=rx.original_filename,
+        document_url=f"/api/v1/prescriptions/{rx.id}/document" if rx.document_rel_path else None,
+        reviewed_by_name=rx.reviewed_by_name,
+        reviewed_at=rx.reviewed_at,
+        catalog_mapping_version=rx.catalog_mapping_version,
+        is_demo_sample=rx.is_demo_sample,
+    )
+
+
 def build_today_exercises(
     db: Session,
     case: WristCase,
@@ -543,12 +622,30 @@ def build_today_exercises(
         .order_by(ExercisePlan.version_number.desc())
     ).all()
 
-    active_plan = next((p for p in plans if p.status == "active"), None)
+    active_or_ready_plan = next(
+        (p for p in plans if p.status in {"active", "ready_from_prescription"}), None
+    )
     paused_plan = next((p for p in plans if p.status == "paused"), None)
+    clarification_plan = next((p for p in plans if p.status == "needs_clarification"), None)
     approved_plan = next((p for p in plans if p.status == "approved"), None)
     draft_plan = next((p for p in plans if p.status == "draft"), None)
+    completed_plan = next((p for p in plans if p.status == "completed"), None)
 
-    selected_for_tz = active_plan or paused_plan or approved_plan or draft_plan
+    latest_rx = db.scalar(
+        select(RehabilitationPrescription)
+        .where(RehabilitationPrescription.case_id == case.id)
+        .order_by(RehabilitationPrescription.created_at.desc())
+    )
+    educational_context = _build_educational_context(db, case)
+
+    selected_for_tz = (
+        active_or_ready_plan
+        or paused_plan
+        or clarification_plan
+        or approved_plan
+        or draft_plan
+        or completed_plan
+    )
     patient = db.get(User, case.patient_id)
     schedule_timezone = (
         selected_for_tz.schedule_timezone
@@ -559,28 +656,65 @@ def build_today_exercises(
 
     selected: ExercisePlan | None = None
     availability: TodayAvailability = "no_active_plan"
-    message = "No exercise plan has been approved for this case yet."
+    workflow_state: PatientWorkflowState = "instructions_needed"
+    message = (
+        "Add your doctor's rehabilitation instructions or prescription to organize your exercises."
+    )
+    clarification_reasons: list[str] = []
     exercises: list[PlanExerciseResponse] = []
 
-    if active_plan is not None:
-        selected = active_plan
-        if active_plan.effective_start_date and today < active_plan.effective_start_date:
+    if active_or_ready_plan is not None:
+        selected = active_or_ready_plan
+        is_rx_plan = active_or_ready_plan.plan_source in {
+            "recorded_prescription",
+            "demo_prescription",
+        }
+        if (
+            active_or_ready_plan.effective_start_date
+            and today < active_or_ready_plan.effective_start_date
+        ):
             availability = "scheduled"
+            workflow_state = "scheduled"
             message = (
-                f"Approved plan v{active_plan.version_number} starts on "
-                f"{active_plan.effective_start_date}."
+                f"Plan v{active_or_ready_plan.version_number} is scheduled to start on "
+                f"{active_or_ready_plan.effective_start_date}."
             )
-        elif active_plan.effective_end_date and today > active_plan.effective_end_date:
+        elif (
+            active_or_ready_plan.effective_end_date
+            and today > active_or_ready_plan.effective_end_date
+        ):
             availability = "expired"
+            workflow_state = "completed"
             message = (
-                f"Plan v{active_plan.version_number} expired on {active_plan.effective_end_date}. "
-                "Clinician review and renewal are required before resuming exercises."
+                f"Plan v{active_or_ready_plan.version_number} ended on "
+                f"{active_or_ready_plan.effective_end_date}. Review or add updated doctor "
+                "instructions before resuming exercises."
             )
         else:
-            availability = "active"
-            message = f"Active clinician-approved plan v{active_plan.version_number}."
-            serialized = serialize_plan(db, active_plan)
+            serialized = serialize_plan(db, active_or_ready_plan)
             exercises = serialized.exercises
+            if is_rx_plan:
+                availability = "ready_from_prescription"
+                workflow_state = "ready_from_prescription"
+                message = (
+                    "Prepared from the instructions you provided "
+                    f"(plan v{active_or_ready_plan.version_number})."
+                    if active_or_ready_plan.plan_source == "recorded_prescription"
+                    else (
+                        "Prepared from non-clinical sample prescription "
+                        f"(plan v{active_or_ready_plan.version_number})."
+                    )
+                )
+            else:
+                availability = "active"
+                workflow_state = "clinician_active"
+                message = f"Active clinician-approved plan v{active_or_ready_plan.version_number}."
+
+            linked_rx = (
+                db.get(RehabilitationPrescription, active_or_ready_plan.prescription_id)
+                if active_or_ready_plan.prescription_id
+                else latest_rx
+            )
             return TodayExercisesResponse(
                 case_id=case.id,
                 case_title=case.title,
@@ -588,31 +722,78 @@ def build_today_exercises(
                 as_of_date=today,
                 schedule_timezone=schedule_timezone,
                 availability=availability,
+                patient_workflow_state=workflow_state,
                 message=message,
+                clarification_reasons=serialized.clarification_reasons,
+                prescription=_build_prescription_summary(linked_rx) if linked_rx else None,
+                educational_context=educational_context,
                 plan=serialized,
                 exercises=exercises,
             )
     elif paused_plan is not None:
         selected = paused_plan
         availability = "paused"
+        workflow_state = "paused"
         reason_suffix = f" Reason: {paused_plan.status_reason}" if paused_plan.status_reason else ""
+        actor_label = (
+            "patient"
+            if paused_plan.plan_source in {"recorded_prescription", "demo_prescription"}
+            else "your clinician"
+        )
         message = (
-            f"Plan v{paused_plan.version_number} is currently paused by your clinician."
+            f"Plan v{paused_plan.version_number} is currently paused ({actor_label})."
             f"{reason_suffix}"
         )
+    elif clarification_plan is not None:
+        selected = clarification_plan
+        availability = "needs_clarification"
+        workflow_state = "needs_clarification"
+        clarification_reasons = (
+            [str(x) for x in json.loads(clarification_plan.clarification_reasons_json)]
+            if clarification_plan.clarification_reasons_json
+            else []
+        )
+        message = "Recorded instructions need clarification before an exercise schedule can unlock."
     elif approved_plan is not None:
         selected = approved_plan
         availability = "awaiting_activation"
+        workflow_state = "clinician_pending"
         message = (
             f"Plan v{approved_plan.version_number} is approved and awaiting clinician activation."
         )
     elif draft_plan is not None:
         selected = draft_plan
         availability = "awaiting_approval"
+        workflow_state = "clinician_pending"
         message = (
-            f"Draft plan v{draft_plan.version_number} is awaiting assigned clinician review "
-            "and approval."
+            f"Draft plan v{draft_plan.version_number} is awaiting clinician review and approval."
         )
+    elif latest_rx is not None:
+        clarification_reasons = (
+            [str(x) for x in json.loads(latest_rx.clarification_needed_reasons_json)]
+            if latest_rx.clarification_needed_reasons_json
+            else []
+        )
+        if clarification_reasons:
+            availability = "needs_clarification"
+            workflow_state = "needs_clarification"
+            message = (
+                "Review your uploaded prescription details before preparing an exercise schedule."
+            )
+    elif completed_plan is not None:
+        selected = completed_plan
+        availability = "no_active_plan"
+        workflow_state = "completed"
+        message = (
+            f"Plan v{completed_plan.version_number} is completed. "
+            "Add new doctor instructions to start another cycle."
+        )
+
+    linked_rx = (
+        db.get(RehabilitationPrescription, selected.prescription_id)
+        if (selected is not None and selected.prescription_id)
+        else latest_rx
+    )
 
     return TodayExercisesResponse(
         case_id=case.id,
@@ -621,7 +802,11 @@ def build_today_exercises(
         as_of_date=today,
         schedule_timezone=schedule_timezone,
         availability=availability,
+        patient_workflow_state=workflow_state,
         message=message,
+        clarification_reasons=clarification_reasons,
+        prescription=_build_prescription_summary(linked_rx) if linked_rx else None,
+        educational_context=educational_context,
         plan=serialize_plan(db, selected) if selected is not None else None,
         exercises=exercises,
     )

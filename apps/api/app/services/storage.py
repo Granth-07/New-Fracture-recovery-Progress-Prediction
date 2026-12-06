@@ -211,3 +211,201 @@ def validate_and_store_scan(
         height_px=height,
         sha256_hex=sha256_hex,
     )
+
+
+PRESCRIPTION_DOCUMENT_EXTENSIONS: dict[str, str] = {
+    ".pdf": "PDF",
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".png": "PNG",
+    ".txt": "TEXT",
+}
+
+
+@dataclass(frozen=True)
+class ExtractedDocumentPage:
+    page_number: int
+    text: str
+
+
+@dataclass(frozen=True)
+class StoredPrescriptionDocumentResult:
+    prescription_id: str
+    display_filename: str
+    document_rel_path: str
+    mime_type: str
+    file_size_bytes: int
+    sha256_hex: str
+    extracted_pages: tuple[ExtractedDocumentPage, ...]
+    extraction_note: str | None
+
+
+def validate_and_store_prescription_document(
+    raw_bytes: bytes,
+    raw_filename: str | None,
+    settings: Settings,
+) -> StoredPrescriptionDocumentResult:
+    """Validate, extract text locally, and store a prescription document privately."""
+    if len(raw_bytes) == 0:
+        raise ScanStorageError(
+            "EMPTY_FILE", "Uploaded prescription file is empty.", status_code=400
+        )
+    if len(raw_bytes) > settings.max_scan_upload_bytes:
+        raise ScanStorageError(
+            "FILE_TOO_LARGE",
+            (
+                f"Uploaded prescription document exceeds max size "
+                f"({settings.max_scan_upload_bytes} bytes)."
+            ),
+            status_code=413,
+        )
+
+    ext = PurePath(raw_filename or "").suffix.lower()
+    is_dicom_magic = len(raw_bytes) >= 132 and raw_bytes[128:132] == b"DICM"
+    if ext in DICOM_EXTENSIONS or is_dicom_magic:
+        raise ScanStorageError(
+            "DICOM_NOT_SUPPORTED",
+            "DICOM files are not supported here. Upload a PDF, JPEG, PNG, or TXT prescription.",
+            status_code=415,
+        )
+
+    if ext not in PRESCRIPTION_DOCUMENT_EXTENSIONS:
+        raise ScanStorageError(
+            "UNSUPPORTED_PRESCRIPTION_TYPE",
+            (
+                "Supported prescription document types are PDF (.pdf), JPEG (.jpg/.jpeg), "
+                "PNG (.png), and TXT (.txt)."
+            ),
+            status_code=415,
+        )
+
+    expected_kind = PRESCRIPTION_DOCUMENT_EXTENSIONS[ext]
+    extracted_pages: list[ExtractedDocumentPage] = []
+    extraction_note: str | None = None
+    stored_ext = ext.lstrip(".")
+    mime_type = "application/octet-stream"
+
+    if expected_kind == "PDF":
+        if not raw_bytes.lstrip().startswith(b"%PDF-"):
+            raise ScanStorageError(
+                "INVALID_PDF_CONTENT",
+                "File extension is .pdf but the file header is not a valid PDF.",
+                status_code=400,
+            )
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(BytesIO(raw_bytes))
+            if reader.is_encrypted:
+                extraction_note = (
+                    "PDF is password-protected; automated text extraction could not run. "
+                    "Please enter or review the doctor's instructions manually."
+                )
+            else:
+                if len(reader.pages) > 50:
+                    raise ScanStorageError(
+                        "PDF_TOO_MANY_PAGES",
+                        "Prescription PDF exceeds maximum 50 pages.",
+                        status_code=400,
+                    )
+                for idx, page in enumerate(reader.pages, start=1):
+                    text = (page.extract_text() or "").strip()
+                    if text:
+                        extracted_pages.append(
+                            ExtractedDocumentPage(page_number=idx, text=text[:6000])
+                        )
+                if not extracted_pages:
+                    extraction_note = (
+                        "No embedded text layer was found in this PDF (for example, a scanned "
+                        "image PDF). Please transcribe your doctor's instructions manually below."
+                    )
+        except ScanStorageError:
+            raise
+        except Exception as exc:
+            raise ScanStorageError(
+                "INVALID_PDF_CONTENT",
+                "Uploaded PDF could not be parsed cleanly.",
+                status_code=400,
+            ) from exc
+        stored_ext = "pdf"
+        mime_type = "application/pdf"
+    elif expected_kind in {"JPEG", "PNG"}:
+        Image.MAX_IMAGE_PIXELS = settings.max_scan_pixels
+        try:
+            with Image.open(BytesIO(raw_bytes)) as probe_img:
+                detected_format = probe_img.format
+                if detected_format not in {"JPEG", "PNG"}:
+                    raise ScanStorageError(
+                        "INVALID_IMAGE_FORMAT",
+                        "Uploaded image is not a valid JPEG or PNG file.",
+                        status_code=415,
+                    )
+                if detected_format != expected_kind:
+                    raise ScanStorageError(
+                        "MISLEADING_FILE_EXTENSION",
+                        "File extension does not match actual image format.",
+                        status_code=400,
+                    )
+                probe_img.verify()
+            with Image.open(BytesIO(raw_bytes)) as decoded_img:
+                decoded_img.load()
+                w, h = decoded_img.size
+                if w < settings.min_scan_dimension_px or h < settings.min_scan_dimension_px:
+                    raise ScanStorageError(
+                        "INVALID_IMAGE_DIMENSIONS",
+                        "Uploaded prescription image is smaller than minimum dimensions.",
+                        status_code=400,
+                    )
+        except ScanStorageError:
+            raise
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise ScanStorageError(
+                "INVALID_IMAGE_CONTENT",
+                "Uploaded file could not be decoded as a valid JPEG or PNG image.",
+                status_code=400,
+            ) from exc
+        stored_ext = "jpg" if expected_kind == "JPEG" else "png"
+        mime_type = "image/jpeg" if expected_kind == "JPEG" else "image/png"
+        extraction_note = (
+            "Image-based OCR is unavailable in local offline mode. Your image is stored privately; "
+            "please transcribe and review the instructions below."
+        )
+    else:
+        # TEXT (.txt)
+        if b"\x00" in raw_bytes or raw_bytes.lstrip().startswith(b"%PDF-"):
+            raise ScanStorageError(
+                "INVALID_TEXT_CONTENT",
+                "Uploaded .txt file contains invalid binary data.",
+                status_code=400,
+            )
+        try:
+            decoded_text = raw_bytes.decode("utf-8").strip()
+        except UnicodeDecodeError as exc:
+            raise ScanStorageError(
+                "INVALID_TEXT_ENCODING",
+                "Plain-text prescriptions must use valid UTF-8 encoding.",
+                status_code=400,
+            ) from exc
+        if decoded_text:
+            extracted_pages.append(ExtractedDocumentPage(page_number=1, text=decoded_text[:20000]))
+        else:
+            extraction_note = "Uploaded text file is empty; enter instructions manually."
+        stored_ext = "txt"
+        mime_type = "text/plain; charset=utf-8"
+
+    prescription_id = str(uuid4())
+    rel_path = f"prescriptions/{prescription_id}.{stored_ext}"
+    abs_path = resolve_safe_storage_path(settings.storage_root, rel_path)
+    abs_path.parent.mkdir(parents=True, exist_ok=True)
+    abs_path.write_bytes(raw_bytes)
+
+    return StoredPrescriptionDocumentResult(
+        prescription_id=prescription_id,
+        display_filename=sanitize_display_filename(raw_filename, stored_ext),
+        document_rel_path=rel_path,
+        mime_type=mime_type,
+        file_size_bytes=len(raw_bytes),
+        sha256_hex=hashlib.sha256(raw_bytes).hexdigest(),
+        extracted_pages=tuple(extracted_pages),
+        extraction_note=extraction_note,
+    )

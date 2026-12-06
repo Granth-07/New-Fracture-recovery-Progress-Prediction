@@ -101,6 +101,7 @@ class UserPublic(BaseModel):
     full_name: str
     role: Literal["patient", "clinician", "admin"]
     timezone: str
+    is_demo_account: bool = False
     is_active: bool
     created_at: datetime
 

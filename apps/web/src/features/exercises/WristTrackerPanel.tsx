@@ -820,8 +820,13 @@ export function WristTrackerPanel({
                 permittedRomMinDeg !== null &&
                 activeRepMinDegRef.current !== null &&
                 activeRepMinDegRef.current < permittedRomMinDeg;
+              const hasKnownBounds = permittedRomMinDeg !== null && permittedRomMaxDeg !== null;
               const repWithinPlan =
-                hasPeakEvidence && nextSnap.lastRepCompliant === true && !peakOver && !peakUnder;
+                hasKnownBounds &&
+                hasPeakEvidence &&
+                nextSnap.lastRepCompliant === true &&
+                !peakOver &&
+                !peakUnder;
 
               repEventsRef.current.push({
                 rep_index: nextSnap.repCount,
@@ -1588,12 +1593,18 @@ export function WristTrackerPanel({
             <>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-xs font-medium text-slate-600">Plan-Compliant Reps</p>
+                  <p className="text-xs font-medium text-slate-600">
+                    {permittedRomMinDeg === null && permittedRomMaxDeg === null
+                      ? "Detected Cycles (ROM Limits Unknown)"
+                      : "Plan-Compliant Reps"}
+                  </p>
                   <p
                     data-testid="compliant-rep-count"
                     className="mt-1 font-mono text-2xl font-bold text-slate-900"
                   >
-                    {snapshot.compliantRepCount}
+                    {permittedRomMinDeg === null && permittedRomMaxDeg === null
+                      ? snapshot.repCount
+                      : snapshot.compliantRepCount}
                     {targetTotalReps !== null && (
                       <span className="text-sm font-normal text-slate-500">
                         {" "}
@@ -1607,6 +1618,11 @@ export function WristTrackerPanel({
                   >
                     Total detected cycles:{" "}
                     <span className="font-mono font-semibold">{snapshot.repCount}</span>
+                    {permittedRomMinDeg === null && permittedRomMaxDeg === null && (
+                      <span className="ml-1.5 inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">
+                        unverified (ROM bounds not recorded)
+                      </span>
+                    )}
                     {snapshot.outOfRangeRepCount > 0 && (
                       <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-900">
                         {snapshot.outOfRangeRepCount} out of range
@@ -1634,8 +1650,8 @@ export function WristTrackerPanel({
                   <p className="mt-1 text-[11px] text-slate-600">
                     Allowed:{" "}
                     {permittedRomMinDeg !== null || permittedRomMaxDeg !== null
-                      ? `${permittedRomMinDeg ?? "open"}° to ${permittedRomMaxDeg ?? "open"}°`
-                      : "per clinician"}
+                      ? `${permittedRomMinDeg ?? "unknown"}° to ${permittedRomMaxDeg ?? "unknown"}°`
+                      : "Unknown (not specified in prescription)"}
                   </p>
                 </div>
               </div>

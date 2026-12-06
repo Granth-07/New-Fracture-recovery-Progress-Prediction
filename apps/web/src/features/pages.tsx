@@ -59,50 +59,56 @@ export function DashboardPage() {
   });
 
   const firstName = user?.full_name.split(" ")[0] ?? "";
-  const isClinicianOrAdmin = user?.role === "clinician" || user?.role === "admin";
 
-  // Determine honest next clinical/patient step from real API state
+  // Determine honest next patient step from real API state
   const primaryTodayEntry =
-    todayQuery.data?.find((entry) => entry.availability === "active") ??
+    todayQuery.data?.find(
+      (entry) =>
+        entry.availability === "active" || entry.availability === "ready_from_prescription",
+    ) ??
     todayQuery.data?.[0] ??
     null;
 
+  const isPlanReady =
+    primaryTodayEntry?.availability === "active" ||
+    primaryTodayEntry?.availability === "ready_from_prescription";
+
   const primaryAction = (() => {
     if (!user) return null;
-    if (isClinicianOrAdmin) {
-      return {
-        label: "Open Clinician Review",
-        to: "/clinician-review",
-        hint: "Review assigned cases, confirm diagnoses, and manage versioned exercise plans.",
-      };
-    }
     if (!primaryCase) {
       return {
         label: "Create Wrist Case",
         to: "/xrays",
-        hint: "Create a wrist rehabilitation case to upload a doctor-provided X-ray.",
+        hint: "Create a wrist case to upload your X-ray and doctor's rehabilitation prescription.",
       };
     }
     if (primaryCase.scans.length === 0) {
       return {
-        label: "Upload X-Ray",
+        label: "Upload X-Ray & Instructions",
         to: "/xrays",
-        hint: "Upload a JPEG or PNG radiograph so your assigned clinician can review your case.",
+        hint: "Upload your doctor-provided X-ray and record your rehabilitation prescription instructions.",
       };
     }
-    if (primaryTodayEntry?.availability === "active" && primaryTodayEntry.exercises.length > 0) {
+    if (isPlanReady && primaryTodayEntry && primaryTodayEntry.exercises.length > 0) {
       return {
-        label: "Begin Approved Exercises",
+        label: "Open Your Exercise Plan",
         to: "/exercises",
-        hint: `Active plan v${primaryTodayEntry.plan?.version_number ?? "-"} is ready with ${primaryTodayEntry.exercises.length} prescribed exercise(s).`,
+        hint: `Schedule v${primaryTodayEntry.plan?.version_number ?? "-"} is ready with ${primaryTodayEntry.exercises.length} exercise(s).`,
+      };
+    }
+    if (primaryTodayEntry?.availability === "needs_clarification") {
+      return {
+        label: "Review Extracted Instructions",
+        to: `/xrays#prescription-${primaryCase.id}`,
+        hint: "Missing or conflicting prescription details must be clarified before starting exercises.",
       };
     }
     return {
-      label: "Await Clinician Review",
-      to: "/exercises",
+      label: "Add Doctor's Instructions",
+      to: `/xrays#prescription-${primaryCase.id}`,
       hint:
         primaryTodayEntry?.message ??
-        "Exercises remain locked until your assigned clinician reviews your case and activates a plan.",
+        "Upload your rehabilitation prescription or enter your doctor's instructions manually.",
     };
   })();
 
@@ -118,22 +124,19 @@ export function DashboardPage() {
         title={user ? `Welcome back, ${firstName}` : "Wrist Rehabilitation Workspace"}
         subtitle={
           user
-            ? isClinicianOrAdmin
-              ? "Review assigned wrist cases, confirm imaging context, and approve safe exercise parameters."
-              : "Track clinician-approved wrist exercises, follow X-ray review status, and review functional movement trends."
-            : "Sign in or register a patient account to create a wrist case, upload radiographs, and begin clinician-guided rehabilitation."
+            ? "Manage your wrist case, separate X-ray findings from your doctor's instructions, and track functional progress."
+            : "Sign in, register a patient account, or try the isolated non-clinical demo."
         }
         badge={
           user && primaryCase ? (
-            <StatusPill
-              tone={primaryTodayEntry?.availability === "active" ? "success" : "neutral"}
-              withIcon
-            >
-              {primaryTodayEntry?.availability === "active"
-                ? `Plan v${primaryTodayEntry.plan?.version_number ?? ""} Active`
-                : primaryCase.clinician_confirmed_diagnosis
-                  ? "Clinician Reviewed"
-                  : "Pending Review"}
+            <StatusPill tone={isPlanReady ? "success" : "neutral"} withIcon>
+              {primaryTodayEntry?.availability === "ready_from_prescription"
+                ? `Plan v${primaryTodayEntry.plan?.version_number ?? ""} Ready`
+                : primaryTodayEntry?.availability === "active"
+                  ? `Plan v${primaryTodayEntry.plan?.version_number ?? ""} Active`
+                  : primaryTodayEntry?.availability === "needs_clarification"
+                    ? "Needs Clarification"
+                    : "Instructions Needed"}
             </StatusPill>
           ) : undefined
         }
@@ -170,10 +173,10 @@ export function DashboardPage() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    {isClinicianOrAdmin ? "Assigned Wrist Cases" : "Current Case & Care Status"}
+                    Current Case &amp; Care Status
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {primaryAction?.hint ?? "Overview of active clinical records."}
+                    {primaryAction?.hint ?? "Overview of active rehabilitation records."}
                   </p>
                 </div>
                 {primaryCase && (
@@ -190,24 +193,17 @@ export function DashboardPage() {
                 <p className="mt-4 text-sm text-slate-600">Loading cases...</p>
               ) : !casesQuery.data || casesQuery.data.length === 0 ? (
                 <div className="mt-4 rounded-md border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600">
-                  <p className="font-medium text-slate-900">
-                    {isClinicianOrAdmin
-                      ? "No cases currently assigned"
-                      : "No wrist case created yet"}
-                  </p>
+                  <p className="font-medium text-slate-900">No wrist case created yet</p>
                   <p className="mt-1 text-xs text-slate-600">
-                    {isClinicianOrAdmin
-                      ? "Cases assigned to your clinician account will appear here."
-                      : "Start by creating a wrist case and attaching a doctor-provided JPEG or PNG X-ray."}
+                    Start by creating a wrist case, attaching your X-ray, and adding your
+                    doctor&apos;s rehabilitation instructions.
                   </p>
-                  {!isClinicianOrAdmin && (
-                    <Link
-                      to="/xrays"
-                      className="mt-3 inline-flex rounded-md bg-teal-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-teal-800"
-                    >
-                      Create Wrist Case
-                    </Link>
-                  )}
+                  <Link
+                    to="/xrays"
+                    className="mt-3 inline-flex rounded-md bg-teal-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-teal-800"
+                  >
+                    Create Wrist Case
+                  </Link>
                 </div>
               ) : (
                 <ul className="mt-4 divide-y divide-slate-100">
@@ -225,22 +221,21 @@ export function DashboardPage() {
                         </Link>
                         <p className="mt-0.5 text-xs text-slate-600">
                           Side: {formatSideLabel(item.affected_side)} · {item.scans.length} scan(s)
-                          · Clinician:{" "}
                           {item.assigned_clinician
-                            ? item.assigned_clinician.full_name
-                            : "Unassigned"}
+                            ? ` · Historical clinician: ${item.assigned_clinician.full_name}`
+                            : ""}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <StatusPill
-                          tone={item.clinician_confirmed_diagnosis ? "success" : "warning"}
-                        >
-                          {item.clinician_confirmed_diagnosis
-                            ? "Diagnosis Confirmed"
-                            : "Review Pending"}
+                        <StatusPill tone={isPlanReady ? "success" : "neutral"}>
+                          {isPlanReady
+                            ? "Schedule Ready"
+                            : item.clinician_confirmed_diagnosis
+                              ? "Diagnosis Recorded"
+                              : "Self-Managed Case"}
                         </StatusPill>
                         <Link
-                          to={isClinicianOrAdmin ? "/clinician-review" : "/xrays"}
+                          to="/xrays"
                           className="text-xs font-medium text-teal-700 hover:underline"
                         >
                           Open
@@ -252,29 +247,36 @@ export function DashboardPage() {
               )}
             </SurfaceCard>
 
-            {/* Pending Review / Flags Card */}
+            {/* Plan Source & Safety Boundaries Card */}
             <SurfaceCard className="p-5">
-              <h3 className="text-sm font-semibold text-slate-900">Clinical Review &amp; Safety</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Information Sources</h3>
               <div className="mt-3 space-y-3 text-xs text-slate-700">
                 {primaryCase ? (
                   <>
                     <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-                      <p className="font-medium text-slate-500">Confirmed Diagnosis</p>
+                      <p className="font-medium text-slate-500">Prescription Source</p>
                       <p className="mt-1 font-medium text-slate-900">
-                        {primaryCase.clinician_confirmed_diagnosis ??
-                          "Pending clinician confirmation"}
+                        {primaryTodayEntry?.prescription
+                          ? `${primaryTodayEntry.prescription.prescribing_professional ?? "Doctor"} (${primaryTodayEntry.prescription.source_verification_status === "synthetic_demo" ? "Synthetic demo" : "Patient-reported"})`
+                          : primaryTodayEntry?.plan?.plan_source === "clinician_approved"
+                            ? `Clinician verified (${primaryTodayEntry.plan.clinician_name ?? "Clinician"})`
+                            : "No prescription instructions recorded yet"}
                       </p>
                     </div>
                     <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-                      <p className="font-medium text-slate-500">Movement Restrictions</p>
+                      <p className="font-medium text-slate-500">Permitted ROM Bounds</p>
                       <p className="mt-1 text-slate-800">
-                        {primaryCase.restrictions ?? "Awaiting clinician review"}
+                        {primaryTodayEntry?.plan &&
+                        primaryTodayEntry.plan.permitted_rom_min_deg !== null &&
+                        primaryTodayEntry.plan.permitted_rom_max_deg !== null
+                          ? `${primaryTodayEntry.plan.permitted_rom_min_deg}° to ${primaryTodayEntry.plan.permitted_rom_max_deg}°`
+                          : "Unknown (not specified in prescription)"}
                       </p>
                     </div>
                     {trend && trend.open_flags_count > 0 && (
                       <NoticeBanner tone="warning">
                         <strong>{trend.open_flags_count} open session review flag(s)</strong>{" "}
-                        awaiting clinician review under{" "}
+                        recorded under{" "}
                         <Link to="/progress" className="font-semibold underline">
                           Progress
                         </Link>
@@ -284,23 +286,21 @@ export function DashboardPage() {
                   </>
                 ) : (
                   <p className="text-xs text-slate-600">
-                    Diagnosis, immobilization, and permitted ROM bounds remain unknown until
-                    confirmed by an assigned clinician.
+                    X-ray analysis, patient-reported doctor instructions, and app schedule
+                    organization stay separated across every case.
                   </p>
                 )}
               </div>
             </SurfaceCard>
           </div>
 
-          {/* Patient Action Cards: Approved Exercises, Latest Session & Progress Summary */}
-          {!isClinicianOrAdmin && primaryCase && (
+          {/* Patient Action Cards: Your Exercise Plan, Latest Session & Progress Summary */}
+          {primaryCase && (
             <div className="grid gap-5 lg:grid-cols-3">
-              {/* Today's Approved Exercises */}
+              {/* Your Exercise Plan */}
               <SurfaceCard className="p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Today&apos;s Approved Exercises
-                  </h3>
+                  <h3 className="text-sm font-semibold text-slate-900">Your exercise plan</h3>
                   <Link
                     to="/exercises"
                     className="text-xs font-medium text-teal-700 hover:underline"
@@ -311,19 +311,17 @@ export function DashboardPage() {
 
                 {todayQuery.isLoading ? (
                   <p className="mt-3 text-xs text-slate-600">Checking plan status...</p>
-                ) : primaryTodayEntry?.availability === "active" &&
-                  primaryTodayEntry.exercises.length > 0 ? (
+                ) : isPlanReady && primaryTodayEntry && primaryTodayEntry.exercises.length > 0 ? (
                   <div className="mt-3 space-y-2.5">
-                    {primaryTodayEntry.plan?.permitted_rom_min_deg !== null &&
-                      primaryTodayEntry.plan?.permitted_rom_max_deg !== null && (
-                        <p className="text-xs text-slate-600">
-                          Permitted ROM:{" "}
-                          <span className="font-mono font-semibold text-slate-900">
-                            {primaryTodayEntry.plan?.permitted_rom_min_deg}° to{" "}
-                            {primaryTodayEntry.plan?.permitted_rom_max_deg}°
-                          </span>
-                        </p>
-                      )}
+                    <p className="text-xs text-slate-600">
+                      Permitted ROM:{" "}
+                      <span className="font-mono font-semibold text-slate-900">
+                        {primaryTodayEntry.plan?.permitted_rom_min_deg !== null &&
+                        primaryTodayEntry.plan?.permitted_rom_max_deg !== null
+                          ? `${primaryTodayEntry.plan?.permitted_rom_min_deg}° to ${primaryTodayEntry.plan?.permitted_rom_max_deg}°`
+                          : "Unknown"}
+                      </span>
+                    </p>
                     <ul className="space-y-2">
                       {primaryTodayEntry.exercises.map((ex) => (
                         <li
@@ -345,9 +343,18 @@ export function DashboardPage() {
                     </Link>
                   </div>
                 ) : (
-                  <p className="mt-3 text-xs text-slate-600">
-                    {primaryTodayEntry?.message ?? "No active exercise plan is approved for today."}
-                  </p>
+                  <div className="mt-3 space-y-2 text-xs text-slate-600">
+                    <p>
+                      {primaryTodayEntry?.message ??
+                        "Add your doctor's instructions to prepare your exercise schedule."}
+                    </p>
+                    <Link
+                      to={`/xrays#prescription-${primaryCase.id}`}
+                      className="inline-block font-semibold text-teal-700 underline"
+                    >
+                      Add doctor&apos;s instructions
+                    </Link>
+                  </div>
                 )}
               </SurfaceCard>
 
@@ -411,7 +418,7 @@ export function DashboardPage() {
                 ) : (
                   <div className="mt-3 space-y-2 text-xs text-slate-600">
                     <p>No completed or paused exercise sessions have been recorded yet.</p>
-                    {primaryTodayEntry?.availability === "active" && (
+                    {isPlanReady && (
                       <Link
                         to="/exercises"
                         className="inline-block font-medium text-teal-700 hover:underline"
@@ -495,8 +502,8 @@ export function XraysPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Wrist Cases & X-Ray Uploads"
-        subtitle="Create a wrist rehabilitation case, upload doctor-provided JPEG/PNG radiographs privately, and inspect experimental analysis or clinician-entered annotations."
+        title="Wrist Cases, X-Rays &amp; Prescriptions"
+        subtitle="Create a wrist case, upload doctor-provided X-rays privately, and add or review your doctor's rehabilitation instructions separately."
         badge={<StatusPill tone="warning">AI Localization: unavailable</StatusPill>}
       />
 
@@ -586,7 +593,7 @@ export function ExercisesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Wrist Rehabilitation Exercises"
-        subtitle="Perform clinician-approved exercises with side-on MediaPipe webcam tracking or recorded-video replay verification."
+        subtitle="Perform exercises from your recorded prescription or verified plan using side-on MediaPipe webcam guidance."
         badge={
           <StatusPill tone="success" withIcon>
             Supported: Wrist Flexion &amp; Extension

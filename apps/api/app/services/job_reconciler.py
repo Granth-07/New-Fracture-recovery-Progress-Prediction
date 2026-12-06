@@ -51,9 +51,7 @@ def reconcile_pending_jobs(
         movement_dispatch_ids: list[str] = []
         expired_count = 0
 
-        xray_queued = db.scalars(
-            select(ScanAnalysis).where(ScanAnalysis.status == "queued")
-        ).all()
+        xray_queued = db.scalars(select(ScanAnalysis).where(ScanAnalysis.status == "queued")).all()
         for row in xray_queued:
             age_sec = (now - ensure_utc(row.created_at)).total_seconds()
             if row.attempt_count >= settings.job_max_attempts or age_sec >= max_age_sec:
@@ -128,9 +126,7 @@ def reconcile_pending_jobs(
             if age_sec < grace_sec:
                 continue
             last_sent = (
-                dispatch_tracker.get(("movement", row.id))
-                if dispatch_tracker is not None
-                else None
+                dispatch_tracker.get(("movement", row.id)) if dispatch_tracker is not None else None
             )
             if last_sent is not None and (monotonic_now - last_sent) < grace_sec:
                 continue

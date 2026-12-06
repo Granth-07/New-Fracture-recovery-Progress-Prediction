@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models.case import AuditEvent, ClinicianAnnotation, ScanAnalysis, WristCase, XrayScan
-from app.models.plan import ExercisePlan, PlanExercise
+from app.models.plan import ExercisePlan, PlanExercise, RehabilitationPrescription
 from app.models.session import ExerciseSession
 from app.models.user import User
 from app.services.storage import ScanStorageError, resolve_safe_storage_path
@@ -95,11 +95,17 @@ def delete_case_with_files(
     """Delete an entire wrist case, plans, scans, sessions, and all private files."""
     case_id = case.id
     scans = db.scalars(select(XrayScan).where(XrayScan.case_id == case_id)).all()
+    prescriptions = db.scalars(
+        select(RehabilitationPrescription).where(RehabilitationPrescription.case_id == case_id)
+    ).all()
     sessions = db.scalars(select(ExerciseSession).where(ExerciseSession.case_id == case_id)).all()
 
     rel_paths: list[str] = []
     for scan in scans:
         rel_paths.extend([scan.original_rel_path, scan.derivative_rel_path])
+    for rx in prescriptions:
+        if rx.document_rel_path:
+            rel_paths.append(rx.document_rel_path)
     for sess in sessions:
         if sess.sequence_rel_path:
             rel_paths.append(sess.sequence_rel_path)
@@ -119,6 +125,10 @@ def delete_case_with_files(
         db.execute(delete(PlanExercise).where(PlanExercise.plan_id.in_(plan_ids)))
         db.execute(delete(ExercisePlan).where(ExercisePlan.id.in_(plan_ids)))
         db.flush()
+    db.execute(
+        delete(RehabilitationPrescription).where(RehabilitationPrescription.case_id == case_id)
+    )
+    db.flush()
 
     db.delete(case)
     db.add(

@@ -17,9 +17,7 @@ from tests.test_phase7_sessions import _make_sequence_payload, login, migrate_db
 from tests.test_phase9_models_serving import _train_temp_movement_registry
 
 
-def test_readiness_endpoint_and_dependency_outage_reporting(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_readiness_endpoint_and_dependency_outage_reporting(tmp_path: Path, monkeypatch) -> None:
     db_path = tmp_path / "p10_ready.db"
     settings = Settings(
         APP_ENV="development",
@@ -143,9 +141,7 @@ def test_celery_broker_unavailable_records_failed_job_never_simulated(
         assert jobs[0]["predicted_label"] is None
 
 
-def test_cookie_secure_flag_and_session_retention_pruning(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_cookie_secure_flag_and_session_retention_pruning(tmp_path: Path, monkeypatch) -> None:
     db_path = tmp_path / "p10_retention.db"
     prod_url = f"sqlite:///{db_path.as_posix()}"
 
@@ -417,9 +413,7 @@ def test_atomic_claim_duplicate_delivery_stale_recovery_and_timeout_mid_inferenc
             assert timed_out.worker_claim_token is None
 
 
-def test_authorized_deletion_workflow_and_storage_consistency(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_authorized_deletion_workflow_and_storage_consistency(tmp_path: Path, monkeypatch) -> None:
     import io
 
     from PIL import Image

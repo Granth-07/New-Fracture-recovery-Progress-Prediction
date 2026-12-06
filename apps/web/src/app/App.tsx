@@ -28,6 +28,7 @@ export function AppRoutes() {
         <Route path="/progress" element={<ProgressPage />} />
         <Route path="/models" element={<ModelsPage />} />
         <Route path="/clinician-review" element={<ClinicianReviewPage />} />
+        <Route path="/admin" element={<ClinicianReviewPage />} />
         <Route path="/diagnostics" element={<DiagnosticsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

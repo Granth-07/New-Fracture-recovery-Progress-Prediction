@@ -90,7 +90,8 @@ function getPageLabel(pathname: string): string {
   }
   if (pathname.startsWith("/exercises")) return "Exercises";
   if (pathname.startsWith("/progress")) return "Functional Progress";
-  if (pathname.startsWith("/clinician-review")) return "Clinician Review";
+  if (pathname.startsWith("/clinician-review")) return "Clinician Archive & Admin";
+  if (pathname.startsWith("/admin")) return "Account Administration";
   if (pathname.startsWith("/models")) return "Research & Models";
   if (pathname.startsWith("/diagnostics")) return "System Diagnostics";
   return "Wrist Rehabilitation";
@@ -98,26 +99,21 @@ function getPageLabel(pathname: string): string {
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, signOut } = useAuth();
-  const isClinicianOrAdmin = user?.role === "clinician" || user?.role === "admin";
+  const isAdmin = user?.role === "admin";
 
-  const primaryItems: NavItem[] = isClinicianOrAdmin
-    ? [
-        { to: "/clinician-review", label: "Clinician Review", icon: IconClinician },
-        { to: "/", label: "Dashboard", icon: IconDashboard },
-        { to: "/xrays", label: "X-rays", icon: IconXray },
-        { to: "/progress", label: "Progress", icon: IconProgress },
-        { to: "/exercises", label: "Exercises", icon: IconExercise },
-      ]
-    : [
-        { to: "/", label: "Dashboard", icon: IconDashboard },
-        { to: "/xrays", label: "X-rays", icon: IconXray },
-        { to: "/exercises", label: "Exercises", icon: IconExercise },
-        { to: "/progress", label: "Progress", icon: IconProgress },
-      ];
+  // Clinician Review is intentionally removed from primary navigation in the
+  // patient-first workflow; admin account management stays under Research & System.
+  const primaryItems: NavItem[] = [
+    { to: "/", label: "Dashboard", icon: IconDashboard },
+    { to: "/xrays", label: "X-rays & Prescriptions", icon: IconXray },
+    { to: "/exercises", label: "Exercises", icon: IconExercise },
+    { to: "/progress", label: "Progress", icon: IconProgress },
+  ];
 
   const secondaryItems: NavItem[] = [
     { to: "/models", label: "Research", icon: IconResearch },
     { to: "/diagnostics", label: "Diagnostics", icon: IconDiagnostics },
+    ...(isAdmin ? [{ to: "/admin", label: "Admin", icon: IconClinician }] : []),
   ];
 
   const renderNavLink = (item: NavItem) => {
@@ -159,7 +155,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <nav aria-label="Main navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
         <div>
           <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            {isClinicianOrAdmin ? "Clinical Workspace" : "Care Pathway"}
+            Care Pathway
           </p>
           <div className="mt-2 space-y-1">{primaryItems.map(renderNavLink)}</div>
         </div>
@@ -181,8 +177,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 {user.full_name}
               </p>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <StatusPill tone={isClinicianOrAdmin ? "accent" : "neutral"} className="uppercase">
-                  {user.role}
+                <StatusPill
+                  tone={user.is_demo_account ? "warning" : isAdmin ? "accent" : "neutral"}
+                  className="uppercase"
+                >
+                  {user.is_demo_account ? "Demo Mode" : user.role}
                 </StatusPill>
                 <button
                   type="button"
@@ -212,6 +211,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
 export function Layout({ children }: { children?: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { user } = useAuth();
   const location = useLocation();
   const pageTitle = getPageLabel(location.pathname);
 
@@ -289,6 +289,16 @@ export function Layout({ children }: { children?: ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          {user?.is_demo_account && (
+            <div
+              role="status"
+              className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+            >
+              <strong className="font-semibold">Non-Clinical Sample Demo Active:</strong> Using an
+              isolated demo account and synthetic sample prescription. Demo sessions are tagged
+              separately and never mixed into real patient cases.
+            </div>
+          )}
           {children ?? <Outlet />}
         </main>
 

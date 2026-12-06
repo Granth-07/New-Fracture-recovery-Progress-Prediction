@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 from app.core.config import Settings
 from app.core.timezone import resolve_schedule_date
 from app.models.case import AuditEvent, WristCase
-from app.models.plan import Exercise, ExercisePlan, PlanExercise
+from app.models.plan import Exercise, ExercisePlan, PlanExercise, RehabilitationPrescription
 from app.models.session import (
     ClinicianReviewFlag,
     ExerciseSession,
@@ -117,8 +117,8 @@ def _classify_rep_rom_status(
 ) -> RepComplianceStatus:
     """Classify a repetition into verified_within_rom, verified_outside_rom, or unverified.
 
-    Missing angle evidence never credits plan compliance AND never triggers an out-of-range label
-    unless an actually recorded angle exceeds clinician bounds.
+    Missing angle evidence or unrecorded ROM bounds never credit plan compliance and never
+    fabricate a 'within doctor's permitted range' claim.
     """
     if plan is not None:
         for deg in (peak_flexion_deg, peak_extension_deg):
@@ -129,7 +129,13 @@ def _classify_rep_rom_status(
             if plan.permitted_rom_min_deg is not None and deg < plan.permitted_rom_min_deg:
                 return "verified_outside_rom"
 
-    if plan is None or peak_flexion_deg is None or peak_extension_deg is None:
+    if (
+        plan is None
+        or peak_flexion_deg is None
+        or peak_extension_deg is None
+        or plan.permitted_rom_min_deg is None
+        or plan.permitted_rom_max_deg is None
+    ):
         return "unverified"
 
     if not client_within_rom:
@@ -254,6 +260,7 @@ def serialize_session(db: Session, session: ExerciseSession) -> ExerciseSessionR
         capture_protocol=session.capture_protocol,
         preprocessing_version=session.preprocessing_version,
         input_source=session.input_source,  # type: ignore[arg-type]
+        is_demo_session=bool(session.is_demo_session),
         status=session.status,  # type: ignore[arg-type]
         started_at=session.started_at,
         completed_at=session.completed_at,
@@ -341,14 +348,55 @@ def create_exercise_session(
             detail="Exercise plan not found for this wrist case.",
         )
 
-    if plan.status != "active":
+    if plan.status not in {"active", "ready_from_prescription"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
                 f"Cannot start session: plan v{plan.version_number} is '{plan.status}', "
-                "not 'active'."
+                "not ready/active for execution."
             ),
         )
+
+    if plan.plan_source == "demo_prescription" and not actor.is_demo_account:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo prescription plans cannot be executed on non-demo patient accounts.",
+        )
+
+    if plan.plan_source in {"recorded_prescription", "demo_prescription"}:
+        reasons = json.loads(plan.clarification_reasons_json or "[]")
+        if reasons:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot start session while prescription clarification remains unresolved.",
+            )
+        if not plan.prescription_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Prescription-organized plan is missing its source prescription record.",
+            )
+        rx = db.get(RehabilitationPrescription, plan.prescription_id)
+        if rx is None or rx.case_id != case.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Source prescription record for this plan could not be verified.",
+            )
+        if rx.clearance_status != "cleared_to_start":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Prescription clearance status is '{rx.clearance_status}', "
+                    "not cleared to start."
+                ),
+            )
+        if rx.prescribed_side in {"left", "right"} and payload.affected_side != rx.prescribed_side:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"Session affected_side '{payload.affected_side}' conflicts with "
+                    f"prescription side '{rx.prescribed_side}'."
+                ),
+            )
 
     if (
         payload.plan_version_number is not None
@@ -415,6 +463,7 @@ def create_exercise_session(
         capture_protocol=payload.capture_protocol,
         preprocessing_version="wrist_sagittal_iso_v1",
         input_source=payload.input_source,
+        is_demo_session=bool(actor.is_demo_account or plan.plan_source == "demo_prescription"),
         status="in_progress",
         idempotency_key=payload.idempotency_key,
         prescribed_reps=prescribed_reps,
@@ -436,9 +485,7 @@ def create_exercise_session(
     return load_session_or_404(db, session.id)
 
 
-def _compute_comparability(
-    session: ExerciseSession, plan: ExercisePlan
-) -> tuple[bool, str]:
+def _compute_comparability(session: ExerciseSession, plan: ExercisePlan) -> tuple[bool, str]:
     if session.input_source != "live_webcam":
         return (
             False,
@@ -626,9 +673,7 @@ def _upsert_flag(
     )
 
 
-def _evaluate_flags_idempotent(
-    db: Session, session: ExerciseSession, plan: ExercisePlan
-) -> None:
+def _evaluate_flags_idempotent(db: Session, session: ExerciseSession, plan: ExercisePlan) -> None:
     # 1. Patient-reported pain threshold policy
     if (
         session.patient_pain_score is not None
@@ -790,10 +835,7 @@ def complete_exercise_session(
         session.measured_rom_min_deg = round(payload.measured_rom_min_deg, 2)
     if payload.measured_rom_max_deg is not None:
         session.measured_rom_max_deg = round(payload.measured_rom_max_deg, 2)
-    if (
-        session.measured_rom_min_deg is not None
-        and session.measured_rom_max_deg is not None
-    ):
+    if session.measured_rom_min_deg is not None and session.measured_rom_max_deg is not None:
         session.measured_rom_span_deg = round(
             session.measured_rom_max_deg - session.measured_rom_min_deg, 2
         )
@@ -843,9 +885,7 @@ def complete_exercise_session(
 
     compliant_reps, _, _ = _compute_session_rep_counts(session, plan)
     session.adherence_ratio = (
-        round(compliant_reps / session.prescribed_reps, 4)
-        if session.prescribed_reps > 0
-        else 1.0
+        round(compliant_reps / session.prescribed_reps, 4) if session.prescribed_reps > 0 else 1.0
     )
 
     db.flush()
@@ -1151,9 +1191,7 @@ def build_case_functional_trend(
     ]
 
     comparable = [
-        s
-        for s in scoped
-        if s.is_valid_comparable and s.measured_rom_span_deg is not None
+        s for s in scoped if s.is_valid_comparable and s.measured_rom_span_deg is not None
     ]
     excluded = [s for s in scoped if s not in comparable]
 
@@ -1179,8 +1217,7 @@ def build_case_functional_trend(
             2,
         )
         mean_adherence = round(
-            sum(float(s.adherence_ratio or 0.0) for s in first_three)
-            / BASELINE_REQUIRED_SESSIONS,
+            sum(float(s.adherence_ratio or 0.0) for s in first_three) / BASELINE_REQUIRED_SESSIONS,
             4,
         )
         baseline_summary = TrendBaselineSummary(

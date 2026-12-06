@@ -39,9 +39,7 @@ def _train_temp_movement_registry(base_dir: Path) -> tuple[Path, Path]:
                     quality=qual,
                     seed=subj_i * 50 + len(rows),
                 )
-                seq = build_sequence_from_raw_frames(
-                    raw_f, ts, frame_width=640, frame_height=480
-                )
+                seq = build_sequence_from_raw_frames(raw_f, ts, frame_width=640, frame_height=480)
                 save_extracted_sequence(seq, npz_path)
                 rows.append(
                     {

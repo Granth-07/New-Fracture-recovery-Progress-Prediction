@@ -29,6 +29,7 @@ export interface UserPublic {
   full_name: string;
   role: UserRole;
   timezone?: string;
+  is_demo_account?: boolean;
   is_active: boolean;
   created_at: string;
 }
@@ -131,15 +132,181 @@ export interface ClinicianAnnotationCreatePayload {
   notes?: string | null;
 }
 
-export type PlanStatus = "draft" | "approved" | "active" | "paused" | "completed" | "superseded";
+export type PlanStatus =
+  | "draft"
+  | "approved"
+  | "active"
+  | "needs_clarification"
+  | "ready_from_prescription"
+  | "paused"
+  | "completed"
+  | "superseded";
 export type TodayAvailability =
   | "active"
+  | "ready_from_prescription"
+  | "needs_clarification"
   | "paused"
   | "expired"
   | "scheduled"
   | "awaiting_approval"
   | "awaiting_activation"
   | "no_active_plan";
+export type PatientWorkflowState =
+  | "instructions_needed"
+  | "needs_clarification"
+  | "ready_from_prescription"
+  | "scheduled"
+  | "paused"
+  | "completed"
+  | "superseded"
+  | "clinician_active"
+  | "clinician_pending";
+export type PlanSource =
+  "clinician_approved" | "recorded_prescription" | "demo_prescription" | "draft_template";
+export type SourceVerificationStatus =
+  "clinician_verified" | "patient_reported" | "synthetic_demo" | "unverified";
+export type PrescriptionClearanceStatus =
+  "cleared_to_start" | "conditional_unmet" | "immobilized_no_movement" | "unclear";
+export type PrescriptionDocumentClassification =
+  "rehabilitation_prescription" | "xray_report_only" | "unclear" | "manual_entry" | "demo_sample";
+
+export interface PrescriptionSourceReference {
+  field: string;
+  extracted_value: string;
+  page: number | null;
+  line_snippet: string;
+}
+
+export interface PrescribedExerciseEntryInput {
+  raw_name: string;
+  catalog_exercise_id?: string | null;
+  sets?: number | null;
+  reps_per_set?: number | null;
+  hold_seconds?: number | null;
+  frequency_per_day?: number | null;
+  target_rom_deg?: number | null;
+  notes?: string | null;
+}
+
+export interface PrescribedExerciseEntry {
+  raw_name: string;
+  catalog_exercise_id: string | null;
+  exercise_slug: string | null;
+  exercise_name: string | null;
+  tracking_support_status: "supported" | "unavailable" | null;
+  mapping_status: "mapped" | "ambiguous" | "unmapped_excluded";
+  mapping_reason: string;
+  sets: number | null;
+  reps_per_set: number | null;
+  hold_seconds: number | null;
+  frequency_per_day: number | null;
+  target_rom_deg: number | null;
+  notes: string | null;
+}
+
+export interface PrescriptionReviewPayload {
+  prescribing_professional?: string | null;
+  prescription_date?: string | null;
+  prescribed_side?: AffectedSide | null;
+  clearance_status: PrescriptionClearanceStatus;
+  start_date?: string | null;
+  end_date?: string | null;
+  review_date?: string | null;
+  schedule_timezone?: string | null;
+  start_condition?: string | null;
+  immobilization_status?: string | null;
+  permitted_rom_min_deg?: number | null;
+  permitted_rom_max_deg?: number | null;
+  restrictions?: string | null;
+  stop_instructions?: string | null;
+  exercises: PrescribedExerciseEntryInput[];
+  organize_plan?: boolean;
+}
+
+export interface PrescriptionSummary {
+  id: string;
+  source_kind: string;
+  source_verification_status: SourceVerificationStatus;
+  prescribing_professional: string | null;
+  prescription_date: string | null;
+  prescribed_side: string | null;
+  clearance_status: PrescriptionClearanceStatus;
+  document_classification: PrescriptionDocumentClassification;
+  original_filename: string | null;
+  document_url: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  catalog_mapping_version: string;
+  is_demo_sample: boolean;
+}
+
+export interface PrescriptionResponse {
+  id: string;
+  case_id: string;
+  uploaded_by_id: string | null;
+  source_kind: string;
+  source_verification_status: SourceVerificationStatus;
+  original_filename: string | null;
+  mime_type: string | null;
+  file_size_bytes: number | null;
+  document_url: string | null;
+  extraction_status: string;
+  document_classification: PrescriptionDocumentClassification;
+  raw_extracted_text: string | null;
+  original_extracted_fields: Record<string, unknown> | null;
+  source_references: PrescriptionSourceReference[];
+  extraction_notes: string | null;
+  prescribing_professional: string | null;
+  prescription_date: string | null;
+  prescribed_side: string | null;
+  clearance_status: PrescriptionClearanceStatus;
+  start_date: string | null;
+  end_date: string | null;
+  review_date: string | null;
+  start_condition: string | null;
+  immobilization_status: string | null;
+  permitted_rom_min_deg: number | null;
+  permitted_rom_max_deg: number | null;
+  restrictions: string | null;
+  stop_instructions: string | null;
+  exercises: PrescribedExerciseEntry[];
+  clarification_needed_reasons: string[];
+  catalog_mapping_version: string;
+  reviewed_by_user_id: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  is_demo_sample: boolean;
+  plan_id: string | null;
+  plan_status: PlanStatus | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrescriptionWithPlanResponse {
+  prescription: PrescriptionResponse;
+  plan: ExercisePlan | null;
+}
+
+export interface EducationalResourceItem {
+  topic: string;
+  summary: string;
+  source_basis: string;
+  disclaimer: string;
+}
+
+export interface DemoStartResponse {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: "patient";
+  timezone: string;
+  is_demo_account: boolean;
+  csrf_token: string;
+  expires_at: string;
+  case_id: string;
+  prescription_id: string;
+  plan_id: string;
+}
 
 export interface ExerciseCatalogItem {
   id: string;
@@ -199,6 +366,14 @@ export interface ExercisePlan {
   case_id: string;
   version_number: number;
   status: PlanStatus;
+  plan_source?: PlanSource;
+  prescription_id?: string | null;
+  source_verification_status?: SourceVerificationStatus;
+  prescription_date?: string | null;
+  reviewed_by_user_id?: string | null;
+  reviewed_at?: string | null;
+  catalog_mapping_version?: string | null;
+  clarification_reasons?: string[];
   created_by_id: string | null;
   clinician_id: string | null;
   clinician_name: string | null;
@@ -231,7 +406,11 @@ export interface TodayExercisesResponse {
   as_of_date: string;
   schedule_timezone?: string;
   availability: TodayAvailability;
+  patient_workflow_state?: PatientWorkflowState;
   message: string;
+  clarification_reasons?: string[];
+  prescription?: PrescriptionSummary | null;
+  educational_context?: EducationalResourceItem[];
   plan: ExercisePlan | null;
   exercises: PlanExerciseItem[];
 }
@@ -747,6 +926,78 @@ export async function getTodayExercises(): Promise<TodayExercisesResponse[]> {
   return apiRequest<TodayExercisesResponse[]>("/api/v1/today-exercises", { method: "GET" });
 }
 
+export async function listCasePrescriptions(caseId: string): Promise<PrescriptionResponse[]> {
+  return apiRequest<PrescriptionResponse[]>(`/api/v1/cases/${caseId}/prescriptions`, {
+    method: "GET",
+  });
+}
+
+export async function uploadCasePrescription(
+  caseId: string,
+  file: File,
+): Promise<PrescriptionResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest<PrescriptionResponse>(
+    `/api/v1/cases/${caseId}/prescriptions/upload`,
+    {
+      method: "POST",
+      body: formData,
+    },
+    true,
+  );
+}
+
+export async function createManualPrescription(
+  caseId: string,
+  payload: PrescriptionReviewPayload,
+): Promise<PrescriptionWithPlanResponse> {
+  return apiRequest<PrescriptionWithPlanResponse>(
+    `/api/v1/cases/${caseId}/prescriptions`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export async function reviewUploadedPrescription(
+  prescriptionId: string,
+  payload: PrescriptionReviewPayload,
+): Promise<PrescriptionWithPlanResponse> {
+  return apiRequest<PrescriptionWithPlanResponse>(
+    `/api/v1/prescriptions/${prescriptionId}/review`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export async function startIsolatedDemo(): Promise<AuthSessionResponse & { case_id: string }> {
+  const demo = await apiRequest<DemoStartResponse>("/api/v1/demo/start", { method: "POST" });
+  setCsrfToken(demo.csrf_token);
+  return {
+    user: {
+      id: demo.user_id,
+      email: demo.email,
+      full_name: demo.full_name,
+      role: demo.role,
+      timezone: demo.timezone,
+      is_demo_account: demo.is_demo_account,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    },
+    csrf_token: demo.csrf_token,
+    expires_at: demo.expires_at,
+    case_id: demo.case_id,
+  };
+}
+
 export type RepComplianceStatus = "verified_within_rom" | "verified_outside_rom" | "unverified";
 
 export interface RepEventRecord {
@@ -792,6 +1043,7 @@ export interface ExerciseSessionRecord {
   capture_protocol: string;
   preprocessing_version: string;
   input_source: "live_webcam" | "recorded_replay";
+  is_demo_session?: boolean;
   status: "in_progress" | "completed" | "aborted";
   started_at: string;
   completed_at: string | null;

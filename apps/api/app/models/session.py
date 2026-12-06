@@ -48,8 +48,9 @@ class ExerciseSession(Base):
     preprocessing_version: Mapped[str] = mapped_column(
         String(64), nullable=False, default="wrist_sagittal_iso_v1"
     )
-    input_source: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="live_webcam"
+    input_source: Mapped[str] = mapped_column(String(32), nullable=False, default="live_webcam")
+    is_demo_session: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="in_progress")
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -227,9 +228,7 @@ class MovementInferenceJob(Base):
 class MovementModelPrediction(Base):
     __tablename__ = "movement_model_predictions"
     __table_args__ = (
-        UniqueConstraint(
-            "job_id", "task_name", "model_name", name="uq_job_task_model_prediction"
-        ),
+        UniqueConstraint("job_id", "task_name", "model_name", name="uq_job_task_model_prediction"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))

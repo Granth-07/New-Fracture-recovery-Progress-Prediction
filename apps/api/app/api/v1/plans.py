@@ -8,6 +8,7 @@ from app.api.deps import AuthContext, get_auth_context, get_db, require_roles
 from app.api.v1.cases import _assert_case_read_access, _is_clinician_assigned, _load_case_or_404
 from app.models.case import WristCase
 from app.models.plan import ExercisePlan, PlanExercise
+from app.models.user import User
 from app.schemas.plan import (
     ApprovePlanRequest,
     ExerciseCatalogResponse,
@@ -168,19 +169,36 @@ def activate_case_plan(
     return serialize_plan(db, updated)
 
 
+def _assert_plan_lifecycle_permission(db: Session, plan: ExercisePlan, actor: User) -> None:
+    if actor.role == "clinician":
+        _assert_assigned_clinician_for_case(db, plan.case_id, actor.id)
+        return
+    if actor.role == "patient" and plan.plan_source in {
+        "recorded_prescription",
+        "demo_prescription",
+    }:
+        case = _load_case_or_404(db, plan.case_id)
+        if case.patient_id == actor.id:
+            return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You do not have permission to change this exercise plan status.",
+    )
+
+
 @router.post(
     "/plans/{plan_id}/pause",
     response_model=ExercisePlanResponse,
-    summary="Assigned clinician pauses an active exercise plan",
+    summary="Pause an active or prescription-ready exercise plan",
 )
 def pause_case_plan(
     plan_id: str,
     payload: PlanStatusActionRequest | None = None,
-    auth: AuthContext = Depends(require_roles("clinician")),
+    auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> ExercisePlanResponse:
     plan = load_plan_or_404(db, plan_id)
-    _assert_assigned_clinician_for_case(db, plan.case_id, auth.user.id)
+    _assert_plan_lifecycle_permission(db, plan, auth.user)
     updated = transition_plan_status(
         db, plan, auth.user, "paused", reason=payload.reason if payload else None
     )
@@ -190,18 +208,23 @@ def pause_case_plan(
 @router.post(
     "/plans/{plan_id}/resume",
     response_model=ExercisePlanResponse,
-    summary="Assigned clinician resumes a paused exercise plan",
+    summary="Resume a paused exercise plan",
 )
 def resume_case_plan(
     plan_id: str,
     payload: PlanStatusActionRequest | None = None,
-    auth: AuthContext = Depends(require_roles("clinician")),
+    auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> ExercisePlanResponse:
     plan = load_plan_or_404(db, plan_id)
-    _assert_assigned_clinician_for_case(db, plan.case_id, auth.user.id)
+    _assert_plan_lifecycle_permission(db, plan, auth.user)
+    target = (
+        "ready_from_prescription"
+        if plan.plan_source in {"recorded_prescription", "demo_prescription"}
+        else "active"
+    )
     updated = transition_plan_status(
-        db, plan, auth.user, "active", reason=payload.reason if payload else None
+        db, plan, auth.user, target, reason=payload.reason if payload else None
     )
     return serialize_plan(db, updated)
 
@@ -209,16 +232,16 @@ def resume_case_plan(
 @router.post(
     "/plans/{plan_id}/complete",
     response_model=ExercisePlanResponse,
-    summary="Assigned clinician marks an active or paused plan completed",
+    summary="Mark an active or paused plan completed",
 )
 def complete_case_plan(
     plan_id: str,
     payload: PlanStatusActionRequest | None = None,
-    auth: AuthContext = Depends(require_roles("clinician")),
+    auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> ExercisePlanResponse:
     plan = load_plan_or_404(db, plan_id)
-    _assert_assigned_clinician_for_case(db, plan.case_id, auth.user.id)
+    _assert_plan_lifecycle_permission(db, plan, auth.user)
     updated = transition_plan_status(
         db, plan, auth.user, "completed", reason=payload.reason if payload else None
     )
