@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import {
   createScanAnnotation,
+  formatPatientErrorMessage,
   listCases,
   listScanAnalyses,
   listScanAnnotations,
@@ -390,7 +391,7 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
       void queryClient.invalidateQueries({ queryKey: ["cases"] });
     },
     onError: (err) => {
-      setTriggerError(err instanceof Error ? err.message : "Failed to start X-ray analysis.");
+      setTriggerError(formatPatientErrorMessage(err, "Failed to start X-ray analysis."));
     },
   });
 
@@ -401,7 +402,7 @@ export function ScanResultsWorkspace({ scanId }: { scanId: string }) {
   if (casesQuery.error) {
     return (
       <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm">
-        {casesQuery.error.message}
+        {formatPatientErrorMessage(casesQuery.error, "Unable to load scan record.")}
       </div>
     );
   }

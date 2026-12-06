@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import {
+  formatPatientErrorMessage,
   getTodayExercises,
   listExerciseCatalog,
   prepareCasePlanDraft,
@@ -56,7 +57,7 @@ export function TodayExercisesSection() {
     },
     onError: (err) => {
       setDraftMsg(null);
-      setDraftErr(err instanceof Error ? err.message : "Failed to prepare draft plan.");
+      setDraftErr(formatPatientErrorMessage(err, "Failed to prepare draft plan."));
     },
   });
 
@@ -91,7 +92,10 @@ export function TodayExercisesSection() {
           )}
           {todayQuery.error && (
             <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm">
-              {todayQuery.error.message}
+              {formatPatientErrorMessage(
+                todayQuery.error,
+                "Unable to load today's approved exercises.",
+              )}
             </div>
           )}
 

@@ -12,6 +12,7 @@ import {
 } from "recharts";
 
 import {
+  formatPatientErrorMessage,
   getCaseTrend,
   listCases,
   listCaseFlags,
@@ -242,7 +243,7 @@ export function ProgressDashboardSection() {
           role="alert"
           className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
         >
-          {trendQuery.error.message}
+          {formatPatientErrorMessage(trendQuery.error, "Unable to load functional progress.")}
         </div>
       )}
 

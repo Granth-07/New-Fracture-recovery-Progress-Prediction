@@ -1,12 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 
 import {
   createCase,
+  formatPatientErrorMessage,
   listCasePlans,
   listCases,
   resolveApiUrl,
@@ -38,6 +39,7 @@ export function CaseDetailsCard({
   canUpload: boolean;
 }) {
   const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [capturedDate, setCapturedDate] = useState("");
   const [scanNotes, setScanNotes] = useState("");
@@ -62,6 +64,9 @@ export function CaseDetailsCard({
         `Uploaded ${scan.original_filename} (${scan.width_px}x${scan.height_px}px).`,
       );
       setUploadFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       setCapturedDate("");
       setScanNotes("");
       void queryClient.invalidateQueries({ queryKey: ["cases"] });
@@ -69,7 +74,13 @@ export function CaseDetailsCard({
     },
     onError: (err) => {
       setUploadSuccess(null);
-      setUploadError(err instanceof Error ? err.message : "Scan upload failed.");
+      // Preserve selected file, date, and notes so the patient can retry with one click.
+      setUploadError(
+        formatPatientErrorMessage(
+          err,
+          "Upload failed. Your selected image is still attached so you can retry.",
+        ),
+      );
     },
   });
 
@@ -155,10 +166,14 @@ export function CaseDetailsCard({
                 X-ray Image (JPEG/PNG)
               </label>
               <input
+                ref={fileInputRef}
                 id={`scan-file-${wristCase.id}`}
                 type="file"
                 accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  setUploadFile(e.target.files?.[0] ?? null);
+                  setUploadError(null);
+                }}
                 className="mt-1 block w-full text-xs text-slate-700"
               />
             </div>
@@ -192,9 +207,18 @@ export function CaseDetailsCard({
           </div>
 
           {uploadError && (
-            <p role="alert" className="mt-3 text-xs font-medium text-rose-700">
-              {uploadError}
-            </p>
+            <div
+              role="alert"
+              className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900"
+            >
+              <p className="font-medium">{uploadError}</p>
+              {uploadFile && (
+                <p className="mt-0.5 text-rose-800">
+                  Selected file kept ready for retry:{" "}
+                  <span className="font-medium">{uploadFile.name}</span>
+                </p>
+              )}
+            </div>
           )}
           {uploadSuccess && (
             <p className="mt-3 text-xs font-medium text-emerald-700">{uploadSuccess}</p>
@@ -342,7 +366,7 @@ export function CaseAndScansSection() {
       void queryClient.invalidateQueries({ queryKey: ["cases"] });
     },
     onError: (err) => {
-      setFormError(err instanceof Error ? err.message : "Failed to create wrist case.");
+      setFormError(formatPatientErrorMessage(err, "Failed to create wrist case."));
     },
   });
 
@@ -461,7 +485,7 @@ export function CaseAndScansSection() {
       {casesQuery.isLoading && <p className="text-sm text-slate-600">Loading cases...</p>}
       {casesQuery.error && (
         <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm">
-          {casesQuery.error.message}
+          {formatPatientErrorMessage(casesQuery.error, "Unable to load wrist cases.")}
         </div>
       )}
 

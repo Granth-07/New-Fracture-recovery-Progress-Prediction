@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { useAuth } from "./AuthContext";
+import { formatPatientErrorMessage } from "../../lib/api";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address."),
@@ -39,7 +40,7 @@ export function AuthPanel() {
     try {
       await signIn(values);
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : "Sign-in failed.");
+      setServerError(formatPatientErrorMessage(error, "Sign-in failed."));
     }
   });
 
@@ -52,7 +53,7 @@ export function AuthPanel() {
     try {
       await register({ ...values, timezone: detectedTz });
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : "Registration failed.");
+      setServerError(formatPatientErrorMessage(error, "Registration failed."));
     }
   });
 

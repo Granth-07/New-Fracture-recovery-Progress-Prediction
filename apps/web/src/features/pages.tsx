@@ -6,6 +6,7 @@ import { NoticeBanner, PageHeader, StatusPill, SurfaceCard } from "../components
 import { formatLocalDateTime, formatSideLabel } from "../lib/format";
 import {
   fetchApiHealth,
+  formatPatientErrorMessage,
   getCase,
   getCaseTrend,
   getTodayExercises,
@@ -561,7 +562,7 @@ export function CaseDetailPage() {
   if (caseQuery.error) {
     return (
       <NoticeBanner tone="danger" role="alert" title="Unable to Open Wrist Case">
-        {caseQuery.error.message}
+        {formatPatientErrorMessage(caseQuery.error, "Unable to open this wrist case.")}
       </NoticeBanner>
     );
   }

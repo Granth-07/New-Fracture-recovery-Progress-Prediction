@@ -6,6 +6,7 @@ import {
   analyzeExerciseSession,
   completeExerciseSession,
   createExerciseSession,
+  formatPatientErrorMessage,
   uploadSessionSequence,
   type ExerciseSessionRecord,
   type SequenceLandmarkPointPayload,
@@ -1133,7 +1134,7 @@ export function WristTrackerPanel({
       void queryClient.invalidateQueries({ queryKey: ["today-exercises"] });
     },
     onError: (err) => {
-      setSaveError(err instanceof Error ? err.message : "Failed to save exercise session.");
+      setSaveError(formatPatientErrorMessage(err, "Failed to save exercise session."));
     },
   });
 

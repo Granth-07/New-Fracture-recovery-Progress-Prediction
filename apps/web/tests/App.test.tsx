@@ -1849,4 +1849,128 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("shows concise patient-friendly error without internal URLs or CORS text on upload failure, preserves file for retry, and succeeds with FormData boundary intact", async () => {
+    const sampleCase = {
+      id: "case-upload-1",
+      patient_id: "p-1",
+      patient_name: "Patient One",
+      title: "Wrist Upload Test Case",
+      affected_side: "right",
+      injury_date: null,
+      patient_reported_context: null,
+      clinician_confirmed_diagnosis: null,
+      treatment_immobilization: null,
+      restrictions: null,
+      diagnosis_confirmed_by_id: null,
+      diagnosis_confirmed_at: null,
+      assigned_clinician: null,
+      scans: [] as Array<Record<string, unknown>>,
+      created_at: "2026-12-06T00:00:00Z",
+      updated_at: "2026-12-06T00:00:00Z",
+    };
+
+    let uploadAttempt = 0;
+    let capturedContentType: string | null = "unexpected";
+    let capturedCsrf: string | null = null;
+    let capturedBodyIsFormData = false;
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (url.endsWith("/api/v1/auth/me")) {
+        return jsonResponse({
+          user: {
+            id: "p-1",
+            email: "patient@example.com",
+            full_name: "Patient One",
+            role: "patient",
+            is_active: true,
+            created_at: "2026-12-06T00:00:00Z",
+          },
+          csrf_token: "csrf-upload-token",
+          expires_at: "2026-12-07T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/cases") && method === "GET") {
+        return jsonResponse([{ ...sampleCase, scans: [...sampleCase.scans] }]);
+      }
+      if (url.endsWith("/api/v1/cases/case-upload-1/plans")) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/api/v1/cases/case-upload-1/scans") && method === "POST") {
+        uploadAttempt += 1;
+        const headers = new Headers(init?.headers);
+        capturedContentType = headers.get("Content-Type");
+        capturedCsrf = headers.get("X-CSRF-Token");
+        capturedBodyIsFormData = init?.body instanceof FormData;
+
+        if (uploadAttempt === 1) {
+          throw new TypeError("Failed to fetch");
+        }
+        const scan = {
+          id: "scan-retry-1",
+          case_id: "case-upload-1",
+          original_filename: "synthetic_retry.jpg",
+          mime_type: "image/jpeg",
+          file_size_bytes: 2048,
+          width_px: 256,
+          height_px: 256,
+          captured_date: null,
+          notes: "Retry test",
+          analysis_status: "unavailable",
+          created_at: "2026-12-06T00:00:05Z",
+          derivative_url: "/api/v1/scans/scan-retry-1/file?variant=derivative",
+          original_url: "/api/v1/scans/scan-retry-1/file?variant=original",
+        };
+        sampleCase.scans.push(scan);
+        return jsonResponse(scan, 201, "Created");
+      }
+      return jsonResponse({ detail: "Not found" }, 404, "Not Found");
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(
+        <AppProviders>
+          <MemoryRouter initialEntries={["/xrays"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AppProviders>,
+      );
+
+      await screen.findByText("Wrist Upload Test Case");
+      const fileInput = screen.getByLabelText("X-ray Image (JPEG/PNG)") as HTMLInputElement;
+      const syntheticJpeg = new File(
+        [new Uint8Array([0xff, 0xd8, 0xff, 0xe0])],
+        "synthetic_retry.jpg",
+        {
+          type: "image/jpeg",
+        },
+      );
+      await user.upload(fileInput, syntheticJpeg);
+      expect(fileInput.files?.[0]?.name).toBe("synthetic_retry.jpg");
+
+      // First upload attempt fails with network TypeError("Failed to fetch")
+      await user.click(screen.getByRole("button", { name: "Upload Private X-Ray" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/Could not reach the rehabilitation service/i);
+      expect(alert).toHaveTextContent(/Selected file kept ready for retry:\s*synthetic_retry\.jpg/);
+      expect(alert).not.toHaveTextContent(/127\.0\.0\.1:8000/);
+      expect(alert).not.toHaveTextContent(/CORS/i);
+      expect(fileInput.files?.[0]?.name).toBe("synthetic_retry.jpg");
+
+      // Retry without re-selecting file -> succeeds with FormData and X-CSRF-Token
+      await user.click(screen.getByRole("button", { name: "Upload Private X-Ray" }));
+      expect(
+        await screen.findByText(/Uploaded synthetic_retry\.jpg \(256x256px\)\./),
+      ).toBeInTheDocument();
+      expect(capturedBodyIsFormData).toBe(true);
+      expect(capturedContentType).toBeNull();
+      expect(capturedCsrf).toBe("csrf-upload-token");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

@@ -308,6 +308,8 @@ export class ApiConnectionError extends Error {
   readonly httpStatus: number | null;
   readonly statusText: string | null;
   readonly endpoint: string;
+  readonly detailMessage: string | null;
+  readonly userMessage: string;
 
   constructor(
     message: string,
@@ -315,6 +317,8 @@ export class ApiConnectionError extends Error {
       httpStatus?: number | null;
       statusText?: string | null;
       endpoint: string;
+      detailMessage?: string | null;
+      userMessage?: string;
     },
   ) {
     super(message);
@@ -322,7 +326,38 @@ export class ApiConnectionError extends Error {
     this.httpStatus = options.httpStatus ?? null;
     this.statusText = options.statusText ?? null;
     this.endpoint = options.endpoint;
+    this.detailMessage = options.detailMessage ?? null;
+    this.userMessage =
+      options.userMessage ?? buildPatientErrorMessage(this.httpStatus, this.detailMessage);
   }
+}
+
+function buildPatientErrorMessage(httpStatus: number | null, detail: string | null): string {
+  if (httpStatus === null) {
+    return "Could not reach the rehabilitation service. Please verify the local service is running and try again.";
+  }
+  if (httpStatus === 401 || httpStatus === 403) {
+    return detail
+      ? `${detail} Please sign in again and retry.`
+      : "Your session expired or could not be verified. Please sign in again and retry.";
+  }
+  if (httpStatus === 413) {
+    return detail || "The selected file exceeds the maximum allowed upload size (10 MB).";
+  }
+  if (httpStatus >= 400 && httpStatus < 500) {
+    return detail || "The request could not be completed. Check your input and try again.";
+  }
+  return "The service encountered an unexpected error. Please retry in a moment.";
+}
+
+export function formatPatientErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiConnectionError) {
+    return error.userMessage;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
 }
 
 let inMemoryCsrfToken: string | null = null;
@@ -387,6 +422,10 @@ async function apiRequest<T>(
 ): Promise<T> {
   const endpoint = resolveApiUrl(path);
   const headers = new Headers(options.headers);
+  if (typeof FormData !== "undefined" && options.body instanceof FormData) {
+    // Let the browser generate the multipart/form-data Content-Type boundary automatically.
+    headers.delete("Content-Type");
+  }
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
   }
@@ -408,7 +447,7 @@ async function apiRequest<T>(
     const detail = error instanceof Error ? error.message : "Network request failed";
     throw new ApiConnectionError(
       `Unable to reach API at ${endpoint} (${detail}). Confirm the FastAPI server is running and CORS allows this origin.`,
-      { httpStatus: null, statusText: null, endpoint },
+      { httpStatus: null, statusText: null, endpoint, detailMessage: detail },
     );
   }
 
@@ -422,6 +461,7 @@ async function apiRequest<T>(
       httpStatus: response.status,
       statusText: response.statusText || null,
       endpoint,
+      detailMessage: bodySummary || null,
     });
   }
 
