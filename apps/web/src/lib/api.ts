@@ -30,6 +30,7 @@ export interface UserPublic {
   role: UserRole;
   timezone?: string;
   is_demo_account?: boolean;
+  demo_expires_at?: string | null;
   is_active: boolean;
   created_at: string;
 }
@@ -170,11 +171,41 @@ export type PrescriptionClearanceStatus =
 export type PrescriptionDocumentClassification =
   "rehabilitation_prescription" | "xray_report_only" | "unclear" | "manual_entry" | "demo_sample";
 
+export type ExtractionPolarity =
+  "affirmative" | "negated" | "conditional" | "historical" | "neutral";
+
 export interface PrescriptionSourceReference {
   field: string;
   extracted_value: string;
   page: number | null;
   line_snippet: string;
+  polarity?: ExtractionPolarity | null;
+}
+
+export interface PrescriptionRevisionResponse {
+  id: string;
+  prescription_id: string;
+  revision_number: number;
+  event_type: string;
+  changed_by_user_id: string | null;
+  changed_by_name: string | null;
+  changed_by_role: string | null;
+  source_verification_status: SourceVerificationStatus;
+  changed_fields: string[];
+  reviewed_snapshot: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PlanReplacementReview {
+  requires_confirmation: boolean;
+  existing_plan_id: string | null;
+  existing_plan_version: number | null;
+  existing_plan_status: PlanStatus | null;
+  existing_plan_source: PlanSource | null;
+  existing_status_reason: string | null;
+  paused_due_to_contraindication: boolean;
+  message: string;
+  summary_differences: string[];
 }
 
 export interface PrescribedExerciseEntryInput {
@@ -221,6 +252,8 @@ export interface PrescriptionReviewPayload {
   stop_instructions?: string | null;
   exercises: PrescribedExerciseEntryInput[];
   organize_plan?: boolean;
+  confirm_replace_existing?: boolean;
+  confirm_replace_paused?: boolean;
 }
 
 export interface PrescriptionSummary {
@@ -255,6 +288,7 @@ export interface PrescriptionResponse {
   raw_extracted_text: string | null;
   original_extracted_fields: Record<string, unknown> | null;
   source_references: PrescriptionSourceReference[];
+  revisions?: PrescriptionRevisionResponse[];
   extraction_notes: string | null;
   prescribing_professional: string | null;
   prescription_date: string | null;
@@ -285,6 +319,7 @@ export interface PrescriptionResponse {
 export interface PrescriptionWithPlanResponse {
   prescription: PrescriptionResponse;
   plan: ExercisePlan | null;
+  replacement_review?: PlanReplacementReview | null;
 }
 
 export interface EducationalResourceItem {
@@ -409,6 +444,8 @@ export interface TodayExercisesResponse {
   patient_workflow_state?: PatientWorkflowState;
   message: string;
   clarification_reasons?: string[];
+  pending_clarification_plan?: ExercisePlan | null;
+  pending_clarification_reasons?: string[];
   prescription?: PrescriptionSummary | null;
   educational_context?: EducationalResourceItem[];
   plan: ExercisePlan | null;

@@ -654,6 +654,24 @@ def build_today_exercises(
     )
     today = as_of_date or resolve_schedule_date(schedule_timezone, now_utc=now_utc)
 
+    pending_clarification_serialized = (
+        serialize_plan(db, clarification_plan)
+        if clarification_plan is not None
+        and clarification_plan.id
+        not in {
+            active_or_ready_plan.id if active_or_ready_plan else None,
+        }
+        and (
+            active_or_ready_plan is not None or paused_plan is not None or approved_plan is not None
+        )
+        else None
+    )
+    pending_clarification_reasons = (
+        list(pending_clarification_serialized.clarification_reasons)
+        if pending_clarification_serialized is not None
+        else []
+    )
+
     selected: ExercisePlan | None = None
     availability: TodayAvailability = "no_active_plan"
     workflow_state: PatientWorkflowState = "instructions_needed"
@@ -725,6 +743,8 @@ def build_today_exercises(
                 patient_workflow_state=workflow_state,
                 message=message,
                 clarification_reasons=serialized.clarification_reasons,
+                pending_clarification_plan=pending_clarification_serialized,
+                pending_clarification_reasons=pending_clarification_reasons,
                 prescription=_build_prescription_summary(linked_rx) if linked_rx else None,
                 educational_context=educational_context,
                 plan=serialized,
@@ -805,6 +825,8 @@ def build_today_exercises(
         patient_workflow_state=workflow_state,
         message=message,
         clarification_reasons=clarification_reasons,
+        pending_clarification_plan=pending_clarification_serialized,
+        pending_clarification_reasons=pending_clarification_reasons,
         prescription=_build_prescription_summary(linked_rx) if linked_rx else None,
         educational_context=educational_context,
         plan=serialize_plan(db, selected) if selected is not None else None,

@@ -70,6 +70,16 @@ def get_auth_context(
             detail="Account is unavailable.",
         )
 
+    if (
+        user.is_demo_account
+        and user.demo_expires_at is not None
+        and ensure_utc(user.demo_expires_at) <= datetime.now(UTC)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Temporary demo workspace has expired. Start a fresh demo session.",
+        )
+
     if request.method.upper() in STATE_CHANGING_METHODS:
         csrf_header = request.headers.get("X-CSRF-Token")
         if not csrf_header or not constant_time_equals(session.csrf_token, csrf_header):

@@ -202,6 +202,44 @@ class RehabilitationPrescription(Base):
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
 
+    revisions: Mapped[list["PrescriptionRevision"]] = relationship(
+        back_populates="prescription",
+        cascade="all, delete-orphan",
+        order_by="PrescriptionRevision.revision_number.asc()",
+    )
+
+
+class PrescriptionRevision(Base):
+    __tablename__ = "prescription_revisions"
+    __table_args__ = (
+        UniqueConstraint("prescription_id", "revision_number", name="uq_prescription_revision_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    prescription_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("rehabilitation_prescriptions.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    changed_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    changed_by_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    changed_by_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_verification_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="patient_reported"
+    )
+    reviewed_snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    changed_fields_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    prescription: Mapped[RehabilitationPrescription] = relationship(back_populates="revisions")
+
 
 class PlanExercise(Base):
     __tablename__ = "plan_exercises"

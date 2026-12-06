@@ -12,6 +12,7 @@ import {
   uploadCasePrescription,
   type AffectedSide,
   type CaseResponse,
+  type PlanReplacementReview,
   type PrescribedExerciseEntryInput,
   type PrescriptionClearanceStatus,
   type PrescriptionResponse,
@@ -175,6 +176,9 @@ export function PrescriptionWorkflowPanel({
   );
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [replacementReview, setReplacementReview] = useState<PlanReplacementReview | null>(null);
+  const [confirmReplaceExisting, setConfirmReplaceExisting] = useState(false);
+  const [confirmReplacePaused, setConfirmReplacePaused] = useState(false);
 
   const prescriptionsQuery = useQuery({
     queryKey: ["case-prescriptions", wristCase.id],
@@ -202,6 +206,9 @@ export function PrescriptionWorkflowPanel({
       setShowForm(true);
       setSaveMessage(null);
       setSaveError(null);
+      setReplacementReview(null);
+      setConfirmReplaceExisting(false);
+      setConfirmReplacePaused(false);
       void queryClient.invalidateQueries({ queryKey: ["case-prescriptions", wristCase.id] });
       void queryClient.invalidateQueries({ queryKey: ["today-exercises"] });
     },
@@ -268,6 +275,8 @@ export function PrescriptionWorkflowPanel({
         stop_instructions: formState.stop_instructions.trim() || null,
         exercises,
         organize_plan: true,
+        confirm_replace_existing: confirmReplaceExisting,
+        confirm_replace_paused: confirmReplacePaused,
       };
 
       if (editingPrescription) {
@@ -275,17 +284,27 @@ export function PrescriptionWorkflowPanel({
       }
       return createManualPrescription(wristCase.id, payload);
     },
-    onSuccess: ({ prescription, plan }) => {
+    onSuccess: ({ prescription, plan, replacement_review }) => {
       setSaveError(null);
       setEditingPrescription(prescription);
       setFormState(toReviewFormState(prescription, wristCase.affected_side));
-      if (plan?.status === "ready_from_prescription") {
+      setReplacementReview(replacement_review ?? null);
+      if (replacement_review?.paused_due_to_contraindication) {
+        setSaveMessage(replacement_review.message);
+      } else if (replacement_review?.requires_confirmation) {
+        setSaveMessage(
+          "Saved prescription draft. Review the existing plan comparison below and confirm replacement if intended.",
+        );
+      } else if (plan?.status === "ready_from_prescription") {
+        setConfirmReplaceExisting(false);
+        setConfirmReplacePaused(false);
         setSaveMessage(
           `Prepared exercise schedule v${plan.version_number} from your recorded doctor's instructions.`,
         );
       } else {
         setSaveMessage(
-          "Saved recorded instructions with clarification items highlighted before exercises can start.",
+          replacement_review?.message ??
+            "Saved recorded instructions with clarification items highlighted before exercises can start.",
         );
       }
       void queryClient.invalidateQueries({ queryKey: ["case-prescriptions", wristCase.id] });
@@ -334,6 +353,9 @@ export function PrescriptionWorkflowPanel({
               setShowForm((prev) => !prev || editingPrescription !== null);
               setSaveError(null);
               setSaveMessage(null);
+              setReplacementReview(null);
+              setConfirmReplaceExisting(false);
+              setConfirmReplacePaused(false);
             }}
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
           >
@@ -445,8 +467,23 @@ export function PrescriptionWorkflowPanel({
               </summary>
               <ul className="mt-2 space-y-1 text-[11px] text-slate-700">
                 {editingPrescription.source_references.map((ref, idx) => (
-                  <li key={`${ref.field}-${idx}`}>
+                  <li key={`${ref.field}-${idx}`} className="flex flex-wrap items-baseline gap-1.5">
                     <span className="font-mono font-semibold text-slate-900">{ref.field}</span>
+                    {ref.polarity && ref.polarity !== "neutral" && (
+                      <span
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          ref.polarity === "negated"
+                            ? "border-rose-200 bg-rose-50 text-rose-800"
+                            : ref.polarity === "conditional"
+                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                              : ref.polarity === "historical"
+                                ? "border-slate-300 bg-slate-200 text-slate-800"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        }`}
+                      >
+                        {ref.polarity}
+                      </span>
+                    )}
                     {ref.page !== null ? ` (Page ${ref.page})` : ""}: &ldquo;{ref.line_snippet}
                     &rdquo;
                   </li>
@@ -454,6 +491,51 @@ export function PrescriptionWorkflowPanel({
               </ul>
             </details>
           )}
+
+          {editingPrescription &&
+            ((editingPrescription.revisions?.length ?? 0) > 0 ||
+              editingPrescription.original_extracted_fields !== null) && (
+              <details className="rounded border border-slate-200 bg-slate-50 p-3">
+                <summary className="cursor-pointer font-semibold text-slate-800">
+                  Provenance &amp; Append-Only Revision History (
+                  {editingPrescription.revisions?.length ?? 0})
+                </summary>
+                <div className="mt-2 space-y-2 text-[11px] text-slate-700">
+                  {editingPrescription.original_extracted_fields && (
+                    <div className="rounded border border-slate-200 bg-white p-2">
+                      <p className="font-semibold text-slate-900">
+                        Immutable Initial Snapshot (before patient edits)
+                      </p>
+                      <p className="mt-0.5 text-slate-600">
+                        Clearance:{" "}
+                        {String(
+                          editingPrescription.original_extracted_fields.clearance_status ??
+                            "unclear",
+                        )}{" "}
+                        · Side:{" "}
+                        {String(
+                          editingPrescription.original_extracted_fields.prescribed_side ??
+                            "unknown",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                  {editingPrescription.revisions?.map((rev) => (
+                    <div key={rev.id} className="rounded border border-slate-200 bg-white p-2">
+                      <p className="font-semibold text-slate-900">
+                        Revision #{rev.revision_number} · {rev.event_type} ·{" "}
+                        {rev.source_verification_status}
+                      </p>
+                      <p className="text-slate-600">
+                        Changed by {rev.changed_by_name ?? "User"} ({rev.changed_by_role ?? "user"})
+                        on {formatLocalDateTime(rev.created_at)} · Fields:{" "}
+                        {rev.changed_fields.length > 0 ? rev.changed_fields.join(", ") : "none"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
@@ -852,6 +934,59 @@ export function PrescriptionWorkflowPanel({
             ))}
           </div>
 
+          {replacementReview && (
+            <div
+              role="region"
+              aria-label="Plan replacement review"
+              className={`space-y-2 rounded border p-3 ${
+                replacementReview.paused_due_to_contraindication
+                  ? "border-rose-300 bg-rose-50 text-rose-950"
+                  : replacementReview.requires_confirmation
+                    ? "border-amber-300 bg-amber-50 text-amber-950"
+                    : "border-slate-300 bg-slate-50 text-slate-800"
+              }`}
+            >
+              <p className="font-semibold">
+                {replacementReview.paused_due_to_contraindication
+                  ? "Existing Plan Automatically Paused (Movement Prohibited)"
+                  : replacementReview.requires_confirmation
+                    ? "Confirm Replacement of Existing Exercise Plan"
+                    : "Existing Exercise Plan Preserved"}
+              </p>
+              <p>{replacementReview.message}</p>
+              {replacementReview.summary_differences.length > 0 && (
+                <ul className="list-disc space-y-0.5 pl-5 text-[11px]">
+                  {replacementReview.summary_differences.map((diff) => (
+                    <li key={diff}>{diff}</li>
+                  ))}
+                </ul>
+              )}
+              {replacementReview.requires_confirmation &&
+                replacementReview.existing_plan_status === "paused" && (
+                  <label className="mt-1 flex items-center gap-2 font-medium text-slate-900">
+                    <input
+                      type="checkbox"
+                      checked={confirmReplacePaused}
+                      onChange={(e) => setConfirmReplacePaused(e.target.checked)}
+                    />
+                    Confirm replacing the paused plan v{replacementReview.existing_plan_version}
+                  </label>
+                )}
+              {replacementReview.requires_confirmation &&
+                replacementReview.existing_plan_status !== "paused" && (
+                  <label className="mt-1 flex items-center gap-2 font-medium text-slate-900">
+                    <input
+                      type="checkbox"
+                      checked={confirmReplaceExisting}
+                      onChange={(e) => setConfirmReplaceExisting(e.target.checked)}
+                    />
+                    Confirm replacing existing {replacementReview.existing_plan_status} plan v
+                    {replacementReview.existing_plan_version}
+                  </label>
+                )}
+            </div>
+          )}
+
           {saveError && (
             <p role="alert" className="rounded bg-rose-50 p-2.5 text-rose-800">
               {saveError}
@@ -876,7 +1011,11 @@ export function PrescriptionWorkflowPanel({
               disabled={saveReviewMutation.isPending}
               className="rounded-md bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
             >
-              {saveReviewMutation.isPending ? "Saving..." : "Save & Organize Schedule"}
+              {saveReviewMutation.isPending
+                ? "Saving..."
+                : replacementReview?.requires_confirmation
+                  ? "Confirm Replacement & Activate Schedule"
+                  : "Save & Organize Schedule"}
             </button>
           </div>
         </form>
@@ -936,6 +1075,9 @@ export function PrescriptionWorkflowPanel({
                         setShowForm(true);
                         setSaveError(null);
                         setSaveMessage(null);
+                        setReplacementReview(null);
+                        setConfirmReplaceExisting(false);
+                        setConfirmReplacePaused(false);
                       }}
                       className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-800 hover:bg-slate-50"
                     >

@@ -412,3 +412,433 @@ def test_complete_prescription_plan_unknown_rom_sessions_progress_and_demo(tmp_p
         )
         assert demo_sess.status_code == 201
         assert demo_sess.json()["is_demo_session"] is True
+
+
+def test_demo_sessions_are_isolated_and_expire(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.core.db import build_engine, build_session_factory
+    from app.models.case import WristCase
+    from app.models.user import User
+
+    settings = make_settings(tmp_path)
+    migrate_db(settings)
+    app = create_app(settings)
+
+    with TestClient(app) as d1, TestClient(app) as d2:
+        r1 = d1.post("/api/v1/demo/start")
+        r2 = d2.post("/api/v1/demo/start")
+        assert r1.status_code == 200 and r2.status_code == 200
+        d1_data = r1.json()
+        d2_data = r2.json()
+
+        assert d1_data["user_id"] != d2_data["user_id"]
+        assert d1_data["email"] != d2_data["email"]
+        assert d1_data["case_id"] != d2_data["case_id"]
+        assert d1_data["prescription_id"] != d2_data["prescription_id"]
+        assert d1_data["plan_id"] != d2_data["plan_id"]
+
+        # d1 uploads a synthetic document into its own isolated demo workspace
+        up1 = d1.post(
+            f"/api/v1/cases/{d1_data['case_id']}/prescriptions/upload",
+            headers={"X-CSRF-Token": d1_data["csrf_token"]},
+            files={
+                "file": ("demo_1_doc.txt", b"Doctor: Dr. Demo\nCleared to start\n", "text/plain")
+            },
+        )
+        assert up1.status_code == 201
+        rx1 = up1.json()
+
+        # d2 cannot read, download, edit, or delete d1's workspace records
+        assert d2.get(f"/api/v1/cases/{d1_data['case_id']}/prescriptions").status_code == 403
+        assert d2.get(rx1["document_url"]).status_code == 403
+        assert (
+            d2.patch(
+                f"/api/v1/prescriptions/{rx1['id']}/review",
+                headers={"X-CSRF-Token": d2_data["csrf_token"]},
+                json={"clearance_status": "unclear", "exercises": []},
+            ).status_code
+            == 403
+        )
+        assert (
+            d2.delete(
+                f"/api/v1/cases/{d1_data['case_id']}",
+                headers={"X-CSRF-Token": d2_data["csrf_token"]},
+            ).status_code
+            == 403
+        )
+
+        # Expire d1 workspace and verify access is rejected AND cleanup removes user + private files
+        engine = build_engine(settings.database_url)
+        sf = build_session_factory(engine)
+        with sf() as db:
+            user1 = db.get(User, d1_data["user_id"])
+            assert user1 is not None
+            user1.demo_expires_at = datetime.now(UTC) - timedelta(minutes=10)
+            db.commit()
+
+        assert d1.get(f"/api/v1/cases/{d1_data['case_id']}/today-exercises").status_code == 401
+
+        storage_files_before = list((tmp_path / "private_storage").rglob("*"))
+        assert any(p.is_file() for p in storage_files_before)
+
+        # Starting a new demo workspace automatically cleans up expired d1 workspace and files
+        with TestClient(app) as d3:
+            r3 = d3.post("/api/v1/demo/start")
+            assert r3.status_code == 200
+
+        with sf() as db:
+            assert db.get(User, d1_data["user_id"]) is None
+            assert db.get(WristCase, d1_data["case_id"]) is None
+            assert db.scalar(select(User).where(User.id == d2_data["user_id"])) is not None
+        engine.dispose()
+
+        storage_files_after = [p for p in (tmp_path / "private_storage").rglob("*") if p.is_file()]
+        assert len(storage_files_after) == 0
+
+
+def test_clearance_extraction_negated_conditional_conflicts_and_mentions(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    migrate_db(settings)
+    app = create_app(settings)
+
+    with TestClient(app) as p1:
+        _, csrf1 = register_patient(p1, "extract.cases@test.local", "Extract Patient", "Pass12345!")
+        case_id = p1.post(
+            "/api/v1/cases",
+            headers={"X-CSRF-Token": csrf1},
+            json={"title": "Extraction Guard Case", "affected_side": "right"},
+        ).json()["id"]
+
+        cases = [
+            (
+                "negated.txt",
+                (
+                    b"Doctor: Dr. Ortho\nPrescription Date: 2026-12-01\nSide: Right wrist\n"
+                    b"Do not start wrist exercises.\n"
+                    b"- Active Wrist Flexion & Extension: 2 sets, 10 reps, 1x/day\n"
+                ),
+                {"immobilized_no_movement"},
+                "negated",
+            ),
+            (
+                "not_yet.txt",
+                (
+                    b"Doctor: Dr. Ortho\nPrescription Date: 2026-12-01\nSide: Right wrist\n"
+                    b"Not yet cleared to begin.\n"
+                    b"- Active Wrist Flexion & Extension: 2 sets, 10 reps, 1x/day\n"
+                ),
+                {"conditional_unmet", "unclear"},
+                "conditional",
+            ),
+            (
+                "reassess.txt",
+                (
+                    b"Doctor: Dr. Ortho\nPrescription Date: 2026-12-01\nSide: Right wrist\n"
+                    b"Start only after reassessment.\n"
+                    b"- Active Wrist Flexion & Extension: 2 sets, 10 reps, 1x/day\n"
+                ),
+                {"conditional_unmet"},
+                "conditional",
+            ),
+            (
+                "date_only_not_cleared.txt",
+                (
+                    b"Doctor: Dr. Ortho\nPrescription Date: 2026-12-01\nSide: Right wrist\n"
+                    b"Start Date: 2026-12-02\n"
+                    b"- Active Wrist Flexion & Extension: 2 sets, 10 reps, 1x/day\n"
+                ),
+                {"unclear"},
+                None,
+            ),
+        ]
+        for fname, content, expected_statuses, expected_polarity in cases:
+            res = p1.post(
+                f"/api/v1/cases/{case_id}/prescriptions/upload",
+                headers={"X-CSRF-Token": csrf1},
+                files={"file": (fname, content, "text/plain")},
+            )
+            assert res.status_code == 201
+            body = res.json()
+            assert body["clearance_status"] in expected_statuses, fname
+            assert body["clearance_status"] != "cleared_to_start", fname
+            assert len(body["clarification_needed_reasons"]) >= 1, fname
+            if expected_polarity:
+                assert any(
+                    ref.get("polarity") == expected_polarity for ref in body["source_references"]
+                ), fname
+
+        # Conflicting instructions across pages via multi-page PDF upload (parsed by pypdf)
+        def build_two_page_pdf(page1_lines: list[str], page2_lines: list[str]) -> bytes:
+            def stream_for(lines: list[str]) -> bytes:
+                ops = ["BT", "/F1 12 Tf", "72 720 Td"]
+                for i, line in enumerate(lines):
+                    safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+                    if i > 0:
+                        ops.append("0 -18 Td")
+                    ops.append(f"({safe}) Tj")
+                ops.append("ET")
+                return "\n".join(ops).encode("latin1")
+
+            s1 = stream_for(page1_lines)
+            s2 = stream_for(page2_lines)
+            objs = [
+                b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+                b"2 0 obj << /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >> endobj\n",
+                (
+                    b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                    b"/Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >> endobj\n"
+                ),
+                (
+                    f"4 0 obj << /Length {len(s1)} >> stream\n".encode("ascii")
+                    + s1
+                    + b"\nendstream endobj\n"
+                ),
+                (
+                    b"5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                    b"/Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >> endobj\n"
+                ),
+                (
+                    f"6 0 obj << /Length {len(s2)} >> stream\n".encode("ascii")
+                    + s2
+                    + b"\nendstream endobj\n"
+                ),
+                b"7 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+            ]
+            out = bytearray(b"%PDF-1.4\n")
+            offsets = [0]
+            for obj in objs:
+                offsets.append(len(out))
+                out.extend(obj)
+            xref_pos = len(out)
+            out.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+            out.extend(b"0000000000 65535 f \n")
+            for off in offsets[1:]:
+                out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+            out.extend(
+                (
+                    f"trailer << /Size {len(offsets)} /Root 1 0 R >>\n"
+                    f"startxref\n{xref_pos}\n%%EOF\n"
+                ).encode("ascii")
+            )
+            return bytes(out)
+
+        pdf_bytes = build_two_page_pdf(
+            [
+                "Doctor: Dr. Ortho",
+                "Prescription Date: 2026-12-01",
+                "Side: Right wrist",
+                "Cleared to start active wrist exercises.",
+                "- Active Wrist Flexion & Extension: 2 sets, 10 reps, 1x/day",
+            ],
+            [
+                "Addendum: Do not start wrist exercises until orthopedic reassessment.",
+            ],
+        )
+
+        conflict_res = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions/upload",
+            headers={"X-CSRF-Token": csrf1},
+            files={"file": ("cross_page_conflict.pdf", pdf_bytes, "application/pdf")},
+        )
+        assert conflict_res.status_code == 201
+        conflict_body = conflict_res.json()
+        assert conflict_body["clearance_status"] == "unclear"
+        assert "Conflicting clearance instructions" in (conflict_body["extraction_notes"] or "")
+        pages_seen = {
+            ref["page"]
+            for ref in conflict_body["source_references"]
+            if ref.get("polarity") != "neutral"
+        }
+        assert {1, 2}.issubset(pages_seen)
+
+        # Report mentioning exercises without prescribing them
+        mention_txt = (
+            b"Clinic Follow-up Summary\nDoctor: Dr. Ortho\nDate: 2026-12-01\n"
+            b"Discussed wrist flexion and extension exercises for future rehab visit. "
+            b"Not prescribed today.\n"
+        )
+        mention_res = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions/upload",
+            headers={"X-CSRF-Token": csrf1},
+            files={"file": ("clinic_note.txt", mention_txt, "text/plain")},
+        )
+        assert mention_res.status_code == 201
+        mention_body = mention_res.json()
+        assert mention_body["clearance_status"] != "cleared_to_start"
+        assert mention_body["exercises"] == []
+        assert any(ref["field"] == "exercise_mention" for ref in mention_body["source_references"])
+
+
+def test_plan_replacement_safety_and_append_only_provenance(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    migrate_db(settings)
+    app = create_app(settings)
+
+    with TestClient(app) as p1:
+        _, csrf1 = register_patient(p1, "replace.rx@test.local", "Replace Patient", "Pass12345!")
+        case_id = p1.post(
+            "/api/v1/cases",
+            headers={"X-CSRF-Token": csrf1},
+            json={"title": "Right Wrist Replacement Safety", "affected_side": "right"},
+        ).json()["id"]
+        flex_ex = next(
+            e for e in p1.get("/api/v1/exercises").json() if e["slug"] == "wrist_flexion_extension"
+        )
+
+        # 1. Create ready plan v1
+        ready_payload = {
+            "prescribing_professional": "Dr. A. Sharma",
+            "prescription_date": "2025-01-01",
+            "prescribed_side": "right",
+            "clearance_status": "cleared_to_start",
+            "start_date": "2025-01-02",
+            "end_date": "2030-12-31",
+            "permitted_rom_min_deg": -35.0,
+            "permitted_rom_max_deg": 35.0,
+            "restrictions": "Gentle AROM",
+            "stop_instructions": "Stop if sharp pain",
+            "exercises": [
+                {
+                    "raw_name": "Active Wrist Flexion & Extension",
+                    "catalog_exercise_id": flex_ex["id"],
+                    "sets": 2,
+                    "reps_per_set": 8,
+                    "frequency_per_day": 2,
+                }
+            ],
+        }
+        v1_res = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions",
+            headers={"X-CSRF-Token": csrf1},
+            json=ready_payload,
+        )
+        assert v1_res.status_code == 201
+        v1_plan = v1_res.json()["plan"]
+        assert v1_plan["status"] == "ready_from_prescription"
+
+        # 2. Incomplete prescription does NOT supersede v1
+        incomplete_res = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions",
+            headers={"X-CSRF-Token": csrf1},
+            json={
+                "prescribing_professional": "Dr. A. Sharma",
+                "prescription_date": "2025-01-10",
+                "prescribed_side": "right",
+                "clearance_status": "unclear",
+                "exercises": [],
+            },
+        )
+        assert incomplete_res.status_code == 201
+        inc_body = incomplete_res.json()
+        assert inc_body["plan"]["status"] == "needs_clarification"
+        assert inc_body["replacement_review"]["requires_confirmation"] is False
+        assert inc_body["replacement_review"]["existing_plan_id"] == v1_plan["id"]
+
+        today_after_inc = p1.get(f"/api/v1/cases/{case_id}/today-exercises").json()
+        assert today_after_inc["plan"]["id"] == v1_plan["id"]
+        assert today_after_inc["plan"]["status"] == "ready_from_prescription"
+        assert today_after_inc["pending_clarification_plan"]["id"] == inc_body["plan"]["id"]
+        assert len(today_after_inc["pending_clarification_reasons"]) >= 1
+
+        # 3. Complete replacement WITHOUT confirmation stays pending confirmation and preserves v1
+        replace_payload = {
+            **ready_payload,
+            "prescription_date": "2025-02-01",
+            "start_date": "2025-02-02",
+            "exercises": [
+                {
+                    "raw_name": "Active Wrist Flexion & Extension",
+                    "catalog_exercise_id": flex_ex["id"],
+                    "sets": 3,
+                    "reps_per_set": 10,
+                    "frequency_per_day": 2,
+                }
+            ],
+        }
+        unconfirmed_res = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions",
+            headers={"X-CSRF-Token": csrf1},
+            json=replace_payload,
+        )
+        assert unconfirmed_res.status_code == 201
+        unc_body = unconfirmed_res.json()
+        assert unc_body["replacement_review"]["requires_confirmation"] is True
+        assert unc_body["plan"]["status"] == "needs_clarification"
+        assert (
+            p1.get(f"/api/v1/cases/{case_id}/today-exercises").json()["plan"]["id"] == v1_plan["id"]
+        )
+
+        # 4. Confirm replacement -> v3 supersedes v1 AND records append-only revision history
+        rx_rep_id = unc_body["prescription"]["id"]
+        confirmed_res = p1.patch(
+            f"/api/v1/prescriptions/{rx_rep_id}/review",
+            headers={"X-CSRF-Token": csrf1},
+            json={**replace_payload, "confirm_replace_existing": True},
+        )
+        assert confirmed_res.status_code == 200
+        conf_body = confirmed_res.json()
+        assert conf_body["replacement_review"] is None
+        assert conf_body["plan"]["status"] == "ready_from_prescription"
+        assert len(conf_body["prescription"]["revisions"]) == 2
+        assert conf_body["prescription"]["revisions"][0]["revision_number"] == 1
+        assert conf_body["prescription"]["revisions"][1]["revision_number"] == 2
+        assert (
+            conf_body["prescription"]["revisions"][1]["source_verification_status"]
+            == "patient_reported"
+        )
+        assert (
+            conf_body["prescription"]["original_extracted_fields"]["prescription_date"]
+            == "2025-02-01"
+        )
+
+        # 5. Contraindication / immobilization automatically pauses the active/ready plan
+        stop_res = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions",
+            headers={"X-CSRF-Token": csrf1},
+            json={
+                "prescribing_professional": "Dr. A. Sharma",
+                "prescription_date": "2025-02-10",
+                "prescribed_side": "right",
+                "clearance_status": "immobilized_no_movement",
+                "immobilization_status": "Do not move wrist; strict immobilization in splint.",
+                "stop_instructions": "Keep immobilized.",
+                "exercises": [],
+            },
+        )
+        assert stop_res.status_code == 201
+        stop_body = stop_res.json()
+        assert stop_body["replacement_review"]["paused_due_to_contraindication"] is True
+        today_paused = p1.get(f"/api/v1/cases/{case_id}/today-exercises").json()
+        assert today_paused["availability"] == "paused"
+        assert "prohibit wrist movement" in today_paused["message"]
+
+        # 6. New ready Rx cannot silently resume/replace paused plan without confirm_replace_paused
+        unconfirmed_resume = p1.post(
+            f"/api/v1/cases/{case_id}/prescriptions",
+            headers={"X-CSRF-Token": csrf1},
+            json={**replace_payload, "confirm_replace_existing": True},
+        )
+        assert unconfirmed_resume.status_code == 201
+        ur_body = unconfirmed_resume.json()
+        assert ur_body["replacement_review"]["requires_confirmation"] is True
+        assert ur_body["replacement_review"]["existing_plan_status"] == "paused"
+        assert p1.get(f"/api/v1/cases/{case_id}/today-exercises").json()["availability"] == "paused"
+
+        confirmed_resume = p1.patch(
+            f"/api/v1/prescriptions/{ur_body['prescription']['id']}/review",
+            headers={"X-CSRF-Token": csrf1},
+            json={
+                **replace_payload,
+                "confirm_replace_existing": True,
+                "confirm_replace_paused": True,
+            },
+        )
+        assert confirmed_resume.status_code == 200
+        assert confirmed_resume.json()["plan"]["status"] == "ready_from_prescription"
+        assert (
+            p1.get(f"/api/v1/cases/{case_id}/today-exercises").json()["availability"]
+            == "ready_from_prescription"
+        )

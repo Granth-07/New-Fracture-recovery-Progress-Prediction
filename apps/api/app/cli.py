@@ -16,7 +16,7 @@ from app.models.plan import RehabilitationPrescription
 from app.models.session import ExerciseSession
 from app.models.user import User, UserSession
 from app.schemas.auth import normalize_and_validate_email
-from app.services.deletion import delete_case_with_files
+from app.services.deletion import cleanup_expired_demo_workspaces, delete_case_with_files
 from app.services.storage import ScanStorageError, resolve_safe_storage_path
 
 
@@ -252,6 +252,10 @@ def main(argv: list[str] | None = None) -> int:
         "verify-storage-consistency",
         help="Verify every DB scan and session sequence matches stored files and SHA-256 digests",
     )
+    subparsers.add_parser(
+        "cleanup-expired-demos",
+        help="Delete expired temporary demo accounts, cases, and private uploaded files",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "list-users":
@@ -262,6 +266,17 @@ def main(argv: list[str] | None = None) -> int:
         return _delete_case(args.case_id)
     if args.command == "verify-storage-consistency":
         return _verify_storage_consistency()
+    if args.command == "cleanup-expired-demos":
+        settings = get_settings()
+        engine = build_engine(settings.database_url)
+        session_factory = build_session_factory(engine)
+        try:
+            with session_factory() as db:
+                removed = cleanup_expired_demo_workspaces(db, settings)
+                print(f"Removed {removed} expired temporary demo workspace(s).")
+                return 0
+        finally:
+            engine.dispose()
 
     password = args.password or getpass.getpass("Password (min 8 chars): ")
     role = "admin" if args.command == "create-admin" else "clinician"

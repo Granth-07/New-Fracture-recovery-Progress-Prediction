@@ -193,6 +193,35 @@ export function TodayExercisesSection() {
                 />
               )}
 
+              {isExecutable &&
+                entry.pending_clarification_plan &&
+                (entry.pending_clarification_reasons?.length ?? 0) > 0 && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+                  >
+                    <p className="font-semibold">
+                      Newer prescription upload v{entry.pending_clarification_plan.version_number}{" "}
+                      is waiting for clarification or replacement confirmation
+                    </p>
+                    <p className="mt-0.5">
+                      Your existing plan v{entry.plan?.version_number} remains active and unchanged
+                      until clarification is resolved:
+                    </p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                      {entry.pending_clarification_reasons?.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                    <Link
+                      to={`/xrays#prescription-${entry.case_id}`}
+                      className="mt-2 inline-block font-semibold text-amber-900 underline"
+                    >
+                      Review pending prescription update
+                    </Link>
+                  </div>
+                )}
+
               {entry.plan && (
                 <div className="grid gap-3 rounded-lg bg-slate-50 p-4 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-3">
                   <div>

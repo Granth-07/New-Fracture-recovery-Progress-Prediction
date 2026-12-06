@@ -77,3 +77,9 @@ No database, prescription, role, approval, or session authorization changes. No 
 
 Validation: 27 frontend tests passed (including 3 new approval-guidance tests); original paused-state assertion updated for readable label. Typecheck passed. Live clinician-to-patient browser walkthrough was not performed in this change.
 `nFinal checks: production build and changed-file formatting passed; ESLint 0 errors (one existing warning). Live approval walkthrough remains unverified.
+
+## 2026-12-07 — Prescription Workflow Review & Hardening Verification
+
+- **Demo Workspace Isolation & Expiry (`PASS`):** `pytest` (`test_demo_sessions_are_isolated_and_expire`) and live two-session Chromium verification confirmed per-session `demo.<uuid>@demo.local` isolation, cross-visitor `403` isolation, demo privacy notices against uploading personal medical documents, `401` expiry enforcement, and automatic file/DB cleanup.
+- **Clearance Extraction Polarity (`PASS`):** `pytest` (`test_clearance_extraction_negated_conditional_conflicts_and_mentions`) verified negated, conditional, historical, cross-page multi-PDF conflicts, date-only/exercise-name non-clearance, and non-prescriptive mention exclusion (`source_references[].polarity`). Regex extraction does not establish clinical safety; uncertain extractions remain `needs_clarification`.
+- **Plan Replacement & Append-Only Provenance (`PASS`):** `pytest` (`test_plan_replacement_safety_and_append_only_provenance`), Vitest (`28/28`), and live Chromium browser review confirmed preservation of usable/paused plans across unclear updates, auto-pausing on movement prohibition (`paused_due_to_contraindication=True`), explicit replacement confirmation UI, and immutable `original_extracted_fields` + `prescription_revisions` (`40/40` backend pytest passed). Physical webcam 10-rep acceptance and clinical goniometer accuracy remain **PENDING**.

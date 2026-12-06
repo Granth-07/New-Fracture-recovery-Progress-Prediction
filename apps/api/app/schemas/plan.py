@@ -182,6 +182,9 @@ class PrescriptionSourceReference(BaseModel):
     extracted_value: str
     page: int | None = None
     line_snippet: str
+    polarity: Literal["affirmative", "negated", "conditional", "historical", "neutral"] | None = (
+        None
+    )
 
 
 class PrescribedExerciseEntryInput(BaseModel):
@@ -242,6 +245,8 @@ class PrescriptionReviewRequest(BaseModel):
     stop_instructions: str | None = Field(default=None, max_length=2000)
     exercises: list[PrescribedExerciseEntryInput] = Field(default_factory=list, max_length=20)
     organize_plan: bool = True
+    confirm_replace_existing: bool = False
+    confirm_replace_paused: bool = False
 
     @field_validator(
         "prescribing_professional",
@@ -284,6 +289,36 @@ class PrescriptionSummary(BaseModel):
     is_demo_sample: bool = False
 
 
+class PrescriptionRevisionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    prescription_id: str
+    revision_number: int
+    event_type: str
+    changed_by_user_id: str | None
+    changed_by_name: str | None
+    changed_by_role: str | None
+    source_verification_status: SourceVerificationStatus
+    changed_fields: list[str]
+    reviewed_snapshot: dict
+    created_at: datetime
+
+
+class PlanReplacementReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requires_confirmation: bool
+    existing_plan_id: str | None = None
+    existing_plan_version: int | None = None
+    existing_plan_status: PlanStatus | None = None
+    existing_plan_source: PlanSource | None = None
+    existing_status_reason: str | None = None
+    paused_due_to_contraindication: bool = False
+    message: str
+    summary_differences: list[str] = Field(default_factory=list)
+
+
 class PrescriptionResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -301,6 +336,7 @@ class PrescriptionResponse(BaseModel):
     raw_extracted_text: str | None
     original_extracted_fields: dict | None
     source_references: list[PrescriptionSourceReference]
+    revisions: list[PrescriptionRevisionResponse] = Field(default_factory=list)
     extraction_notes: str | None
     prescribing_professional: str | None
     prescription_date: date | None
@@ -389,6 +425,8 @@ class TodayExercisesResponse(BaseModel):
     patient_workflow_state: PatientWorkflowState = "instructions_needed"
     message: str
     clarification_reasons: list[str] = Field(default_factory=list)
+    pending_clarification_plan: ExercisePlanResponse | None = None
+    pending_clarification_reasons: list[str] = Field(default_factory=list)
     prescription: PrescriptionSummary | None = None
     educational_context: list[EducationalResourceItem] = Field(default_factory=list)
     plan: ExercisePlanResponse | None
@@ -400,6 +438,7 @@ class PrescriptionWithPlanResponse(BaseModel):
 
     prescription: PrescriptionResponse
     plan: ExercisePlanResponse | None
+    replacement_review: PlanReplacementReview | None = None
 
 
 class DemoStartResponse(BaseModel):

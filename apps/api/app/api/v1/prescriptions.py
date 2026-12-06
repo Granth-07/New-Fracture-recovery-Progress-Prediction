@@ -1,6 +1,7 @@
 import json
 import secrets
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse
@@ -14,7 +15,7 @@ from app.core.config import Settings
 from app.core.security import hash_password
 from app.core.timezone import resolve_schedule_date
 from app.models.case import AuditEvent, WristCase
-from app.models.plan import ExercisePlan, RehabilitationPrescription
+from app.models.plan import RehabilitationPrescription
 from app.models.user import User
 from app.schemas.plan import (
     DemoStartResponse,
@@ -23,12 +24,14 @@ from app.schemas.plan import (
     PrescriptionReviewRequest,
     PrescriptionWithPlanResponse,
 )
+from app.services.deletion import cleanup_expired_demo_workspaces
 from app.services.plans import ensure_exercise_catalog, serialize_plan
 from app.services.prescriptions import (
     CATALOG_MAPPING_VERSION,
     create_manual_or_reviewed_prescription,
     evaluate_prescription_readiness,
     extract_prescription_fields_from_pages,
+    record_prescription_revision,
     serialize_prescription,
 )
 from app.services.storage import (
@@ -40,7 +43,7 @@ from app.services.storage import (
 
 router = APIRouter(tags=["prescriptions"])
 
-DEMO_EMAIL = "demo.sample@rehab.local"
+DEMO_WORKSPACE_TTL_HOURS = 4
 
 
 def _load_prescription_or_404(db: Session, prescription_id: str) -> RehabilitationPrescription:
@@ -180,6 +183,30 @@ async def upload_case_prescription(
     )
     db.add(rx)
     db.flush()
+    initial_snapshot = {
+        "prescribing_professional": extracted["prescribing_professional"],
+        "prescription_date": rx_date.isoformat() if rx_date else None,
+        "prescribed_side": extracted["prescribed_side"],
+        "clearance_status": extracted["clearance_status"],
+        "start_date": s_date.isoformat() if s_date else None,
+        "end_date": e_date.isoformat() if e_date else None,
+        "review_date": r_date.isoformat() if r_date else None,
+        "start_condition": extracted["start_condition"],
+        "immobilization_status": extracted["immobilization_status"],
+        "permitted_rom_min_deg": extracted["permitted_rom_min_deg"],
+        "permitted_rom_max_deg": extracted["permitted_rom_max_deg"],
+        "restrictions": extracted["restrictions"],
+        "stop_instructions": extracted["stop_instructions"],
+        "exercises": extracted["exercises"],
+    }
+    record_prescription_revision(
+        db,
+        rx,
+        actor=auth.user,
+        event_type="extracted_initial",
+        new_snapshot=initial_snapshot,
+        previous_snapshot=None,
+    )
     db.add(
         AuditEvent(
             actor_user_id=auth.user.id,
@@ -212,12 +239,13 @@ def create_manual_prescription(
             detail="Only the owning patient may record rehabilitation instructions for this case.",
         )
 
-    rx, plan = create_manual_or_reviewed_prescription(
+    rx, plan, replacement_review = create_manual_or_reviewed_prescription(
         db, case, auth.user, payload, is_demo_sample=bool(auth.user.is_demo_account)
     )
     return PrescriptionWithPlanResponse(
         prescription=serialize_prescription(db, rx),
         plan=serialize_plan(db, plan) if plan else None,
+        replacement_review=replacement_review,
     )
 
 
@@ -240,7 +268,7 @@ def review_uploaded_prescription(
             detail="Only the owning patient may review and confirm extracted instructions.",
         )
 
-    updated_rx, plan = create_manual_or_reviewed_prescription(
+    updated_rx, plan, replacement_review = create_manual_or_reviewed_prescription(
         db,
         case,
         auth.user,
@@ -251,6 +279,7 @@ def review_uploaded_prescription(
     return PrescriptionWithPlanResponse(
         prescription=serialize_prescription(db, updated_rx),
         plan=serialize_plan(db, plan) if plan else None,
+        replacement_review=replacement_review,
     )
 
 
@@ -344,115 +373,90 @@ def reject_demo_sample_on_real_case(
             )
         ],
     )
-    rx, plan = create_manual_or_reviewed_prescription(
+    rx, plan, replacement_review = create_manual_or_reviewed_prescription(
         db, case, auth.user, payload, is_demo_sample=True
     )
     return PrescriptionWithPlanResponse(
         prescription=serialize_prescription(db, rx),
         plan=serialize_plan(db, plan) if plan else None,
+        replacement_review=replacement_review,
     )
 
 
 @router.post(
     "/demo/start",
     response_model=DemoStartResponse,
-    summary="Start an isolated non-clinical sample prescription demonstration",
+    summary="Start a freshly isolated, expiring synthetic demonstration workspace",
 )
 def start_isolated_demo(
     response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> DemoStartResponse:
-    demo_user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
-    if demo_user is None:
-        demo_user = User(
-            email=DEMO_EMAIL,
-            full_name="Demo Patient (Synthetic Sample)",
-            password_hash=hash_password(secrets.token_urlsafe(24)),
-            role="patient",
-            timezone="UTC",
-            is_demo_account=True,
-            is_active=True,
-        )
-        db.add(demo_user)
-        db.flush()
-    elif not demo_user.is_demo_account:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Demo identifier conflicts with a non-demo user.",
-        )
+    cleanup_expired_demo_workspaces(db, settings)
 
-    demo_case = db.scalar(
-        select(WristCase)
-        .where(WristCase.patient_id == demo_user.id)
-        .order_by(WristCase.created_at.asc())
+    now = datetime.now(UTC)
+    demo_token = uuid4().hex[:12]
+    demo_expires_at = now + timedelta(hours=DEMO_WORKSPACE_TTL_HOURS)
+    demo_user = User(
+        email=f"demo.{demo_token}@demo.local",
+        full_name=f"Demo Visitor {demo_token[:6].upper()} (Isolated Synthetic)",
+        password_hash=hash_password(secrets.token_urlsafe(24)),
+        role="patient",
+        timezone="UTC",
+        is_demo_account=True,
+        demo_expires_at=demo_expires_at,
+        is_active=True,
     )
-    if demo_case is None:
-        demo_case = WristCase(
-            patient_id=demo_user.id,
-            title="Sample Right Wrist Case (Non-Clinical Demo)",
-            affected_side="right",
-            patient_reported_context="Isolated synthetic demonstration workspace only.",
-        )
-        db.add(demo_case)
-        db.flush()
+    db.add(demo_user)
+    db.flush()
 
-    existing_rx = db.scalar(
-        select(RehabilitationPrescription)
-        .where(
-            RehabilitationPrescription.case_id == demo_case.id,
-            RehabilitationPrescription.is_demo_sample.is_(True),
-        )
-        .order_by(RehabilitationPrescription.created_at.desc())
+    demo_case = WristCase(
+        patient_id=demo_user.id,
+        title=f"Sample Right Wrist Case (Demo {demo_token[:6].upper()})",
+        affected_side="right",
+        patient_reported_context=(
+            "Isolated temporary synthetic demonstration workspace only. "
+            "Do not upload personal medical documents."
+        ),
     )
-    existing_plan = db.scalar(
-        select(ExercisePlan)
-        .where(
-            ExercisePlan.case_id == demo_case.id,
-            ExercisePlan.plan_source == "demo_prescription",
-            ExercisePlan.status == "ready_from_prescription",
-        )
-        .order_by(ExercisePlan.version_number.desc())
-    )
+    db.add(demo_case)
+    db.flush()
 
-    if existing_rx is None or existing_plan is None:
-        catalog = ensure_exercise_catalog(db)
-        flex_ex = next((e for e in catalog if e.slug == "wrist_flexion_extension"), catalog[0])
-        today = resolve_schedule_date(demo_user.timezone or "UTC")
-        rx, plan = create_manual_or_reviewed_prescription(
-            db,
-            demo_case,
-            demo_user,
-            PrescriptionReviewRequest(
-                prescribing_professional="Dr. Sample Rehab Template (Non-Clinical Demo)",
-                prescription_date=today,
-                prescribed_side="right",
-                clearance_status="cleared_to_start",
-                start_date=today,
-                end_date=today + timedelta(days=30),
-                review_date=today + timedelta(days=14),
-                permitted_rom_min_deg=-40.0,
-                permitted_rom_max_deg=40.0,
-                restrictions="Synthetic demo sample (+/-40 deg). Not a medical prescription.",
-                stop_instructions="Demo stop rule: stop if discomfort occurs.",
-                exercises=[
-                    PrescribedExerciseEntryInput(
-                        raw_name="Active Wrist Flexion & Extension",
-                        catalog_exercise_id=flex_ex.id,
-                        sets=1,
-                        reps_per_set=5,
-                        hold_seconds=0,
-                        frequency_per_day=1,
-                        target_rom_deg=35.0,
-                    )
-                ],
-            ),
-            is_demo_sample=True,
-        )
-        assert plan is not None
-    else:
-        rx = existing_rx
-        plan = existing_plan
+    catalog = ensure_exercise_catalog(db)
+    flex_ex = next((e for e in catalog if e.slug == "wrist_flexion_extension"), catalog[0])
+    today = resolve_schedule_date(demo_user.timezone or "UTC")
+    rx, plan, _ = create_manual_or_reviewed_prescription(
+        db,
+        demo_case,
+        demo_user,
+        PrescriptionReviewRequest(
+            prescribing_professional="Dr. Sample Rehab Template (Non-Clinical Demo)",
+            prescription_date=today,
+            prescribed_side="right",
+            clearance_status="cleared_to_start",
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            review_date=today + timedelta(days=14),
+            permitted_rom_min_deg=-40.0,
+            permitted_rom_max_deg=40.0,
+            restrictions="Synthetic demo sample (+/-40 deg). Not a medical prescription.",
+            stop_instructions="Demo stop rule: stop if discomfort occurs.",
+            exercises=[
+                PrescribedExerciseEntryInput(
+                    raw_name="Active Wrist Flexion & Extension",
+                    catalog_exercise_id=flex_ex.id,
+                    sets=1,
+                    reps_per_set=5,
+                    hold_seconds=0,
+                    frequency_per_day=1,
+                    target_rom_deg=35.0,
+                )
+            ],
+        ),
+        is_demo_sample=True,
+    )
+    assert plan is not None
 
     session, raw_token = _create_user_session(db, demo_user, settings)
     db.add(
@@ -475,7 +479,7 @@ def start_isolated_demo(
         timezone=demo_user.timezone,
         is_demo_account=True,
         csrf_token=session.csrf_token,
-        expires_at=session.expires_at,
+        expires_at=demo_expires_at,
         case_id=demo_case.id,
         prescription_id=rx.id,
         plan_id=plan.id,

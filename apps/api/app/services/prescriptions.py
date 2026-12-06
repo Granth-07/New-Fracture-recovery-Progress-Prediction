@@ -7,18 +7,26 @@ from datetime import UTC, date, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.timezone import DEFAULT_TIMEZONE
 from app.models.case import AuditEvent, ScanAnalysis, WristCase
-from app.models.plan import Exercise, ExercisePlan, PlanExercise, RehabilitationPrescription
+from app.models.plan import (
+    Exercise,
+    ExercisePlan,
+    PlanExercise,
+    PrescriptionRevision,
+    RehabilitationPrescription,
+)
 from app.models.user import User
 from app.schemas.plan import (
     EducationalResourceItem,
+    PlanReplacementReview,
     PrescribedExerciseEntryInput,
     PrescribedExerciseEntryResponse,
     PrescriptionResponse,
     PrescriptionReviewRequest,
+    PrescriptionRevisionResponse,
     PrescriptionSourceReference,
     PrescriptionSummary,
 )
@@ -43,25 +51,72 @@ _STRENGTHENING_TERMS = (
 )
 
 _CONDITIONAL_BLOCKER_PATTERNS = (
-    r"\bafter cast removal\b",
-    r"\buntil cast removal\b",
-    r"\bonce cast is removed\b",
-    r"\bafter pin removal\b",
-    r"\bpending .*follow[- ]?up\b",
-    r"\bafter .*follow[- ]?up\b",
-    r"\bonly after .*clearance\b",
-    r"\bawait .*clearance\b",
-    r"\bwait until\b",
-    r"\bnot cleared\b",
+    r"\bstart\s+only\s+after\b",
+    r"\bbegin\s+only\s+after\b",
+    r"\bonly\s+after\s+(?:reassessment|re-?evaluation|review|follow[- ]?up"
+    r"|x-?ray|imaging|cast\s+removal|clearance)\b",
+    r"\bafter\s+(?:cast|splint|pin|k-?wire)\s+removal\b",
+    r"\buntil\s+(?:cast|splint)\s+removal\b",
+    r"\bonce\s+cast\s+is\s+removed\b",
+    r"\bafter\s+pin\s+removal\b",
+    r"\bpending\s+.*?(?:follow[- ]?up|reassessment|review|clearance)\b",
+    r"\bafter\s+.*?(?:follow[- ]?up|reassessment)\b",
+    r"\bonly\s+after\s+.*?clearance\b",
+    r"\bawait\s+.*?clearance\b",
+    r"\bwait\s+until\b",
+    r"\bnot\s+(?:yet\s+)?cleared(?:\s+to\s+(?:start|begin|move|exercise))?\b",
+)
+
+_NEGATED_CLEARANCE_PATTERNS = (
+    r"\bdo\s+not\s+(?:start|begin|perform|attempt|resume)\s+(?:active\s+)?(?:wrist\s+)?(?:exercises?|rehab|rom|therapy)?\b",
+    r"\bwithhold\s+(?:all\s+)?(?:wrist\s+)?(?:exercises?|motion|movement|rehab)\b",
+    r"\bhold\s+(?:all\s+)?(?:wrist\s+)?exercises?\b",
+    r"\bavoid\s+(?:all\s+)?(?:wrist\s+)?(?:exercises?|motion|movement)\b",
+    r"\bno\s+(?:active\s+)?(?:wrist\s+)?(?:exercises?|motion|movement)\b",
+    r"\bcontraindicated\b",
+)
+
+_HISTORICAL_CLEARANCE_PATTERNS = (
+    r"\bpreviously\s+(?:started|cleared|prescribed|completed|begun)\b",
+    r"\bprior\s+(?:plan|prescription|rehab|exercises?)\b",
+    r"\bstopped\s+(?:previously|after|on)\b",
+    r"\bpast\s+(?:physiotherapy|rehab|exercises?)\b",
+    r"\bwas\s+cleared\b",
+    r"\bused\s+to\s+(?:do|perform|start)\b",
+)
+
+_AFFIRMATIVE_CLEARANCE_PATTERNS = (
+    r"\bcleared\s+to\s+(?:start|begin|perform|resume)\b",
+    r"\bcleared\s+for\s+(?:active|gentle|wrist)\b",
+    r"\bclearance\s*:\s*(?:cleared|yes|approved|permitted|cleared_to_start)\b",
+    r"\bmay\s+(?:start|begin|resume)\s+(?:active\s+|gentle\s+)?(?:wrist\s+)?exercises?\b",
+    r"\bapproved\s+to\s+(?:start|begin)\b",
+    r"\bpermitted\s+to\s+(?:start|begin|perform)\b",
+    r"\bstart\s+(?:active\s+|gentle\s+)?wrist\s+(?:exercises?|rom|rehab)\s+(?:now|today|immediately|as\s+directed)\b",
+    r"\bbegin\s+(?:active\s+|gentle\s+)?wrist\s+(?:exercises?|rom|rehab)\s+(?:now|today|immediately|as\s+directed)\b",
 )
 
 _IMMOBILIZATION_BLOCKER_PATTERNS = (
-    r"\bstrict immobilization\b",
-    r"\bimmobilized in (a )?(cast|splint)\b",
-    r"\bdo not move (the )?wrist\b",
-    r"\bno wrist (movement|motion)\b",
-    r"\bkeep immobilized\b",
-    r"\bavoid all wrist motion\b",
+    r"\bstrict\s+immobiliz",
+    r"\bimmobilized\s+in\s+(?:a\s+)?(?:cast|splint)\b",
+    r"\bdo\s+not\s+(?:move|bend|flex)\s+(?:the\s+)?wrist\b",
+    r"\bno\s+wrist\s+(?:movement|motion)\b",
+    r"\bkeep\s+immobilized\b",
+    r"\bavoid\s+all\s+wrist\s+motion\b",
+)
+
+_NON_PRESCRIPTIVE_MENTION_PATTERNS = (
+    r"\bdiscussed\b",
+    r"\bmentioned\b",
+    r"\bmentions\b",
+    r"\bpatient\s+asked\b",
+    r"\beducational\b",
+    r"\bnot\s+prescribed\b",
+    r"\bwithout\s+prescrib",
+    r"\bfor\s+future\b",
+    r"\bfuture\s+(?:visit|rehab|exercises?)\b",
+    r"\bmay\s+be\s+considered\b",
+    r"\bcounsel(?:ed|led)\b",
 )
 
 _RADIOLOGY_INDICATORS = (
@@ -190,13 +245,42 @@ def _parse_date_str(token: str) -> date | None:
     return None
 
 
+def _classify_clause_polarity(clause: str) -> str:
+    """Classify the explicit polarity of a clinical instruction clause.
+
+    Negated, conditional, immobilization, and historical cues take precedence over
+    affirmative phrasing so uncertain or guarded statements are never inferred as cleared.
+    """
+    low = re.sub(r"\s+", " ", clause.lower()).strip()
+    if not low:
+        return "neutral"
+    # Date-label prefixes alone (e.g. "Start date: 2026-12-01") never express clearance polarity.
+    low_no_dates = re.sub(
+        r"\b(?:start\s*date|effective\s*start|prescription\s*date|end\s*date|review\s*date)\s*:\s*\S+",
+        "",
+        low,
+    ).strip()
+    if any(re.search(pat, low_no_dates) for pat in _IMMOBILIZATION_BLOCKER_PATTERNS):
+        return "negated"
+    if any(re.search(pat, low_no_dates) for pat in _NEGATED_CLEARANCE_PATTERNS):
+        return "negated"
+    if any(re.search(pat, low_no_dates) for pat in _CONDITIONAL_BLOCKER_PATTERNS):
+        return "conditional"
+    if any(re.search(pat, low_no_dates) for pat in _HISTORICAL_CLEARANCE_PATTERNS):
+        return "historical"
+    if any(re.search(pat, low_no_dates) for pat in _AFFIRMATIVE_CLEARANCE_PATTERNS):
+        return "affirmative"
+    return "neutral"
+
+
 def extract_prescription_fields_from_pages(
     pages: tuple[ExtractedDocumentPage, ...],
     catalog_by_slug: dict[str, Exercise],
 ) -> dict:
     """Parse untrusted document text deterministically, preserving page/snippet provenance.
 
-    Does not invent missing values or treat X-ray findings as movement clearance.
+    Does not invent missing values, does not validate clinical safety, and never infers
+    clearance merely from exercise names combined with 'start', 'begin', 'cleared', or dates.
     """
     full_text = "\n".join(f"[Page {p.page_number}]\n{p.text}" for p in pages).strip()
     lower_full = full_text.lower()
@@ -218,13 +302,27 @@ def extract_prescription_fields_from_pages(
     extracted_exercises: list[dict] = []
     notes_list: list[str] = []
 
-    def add_ref(field: str, value: str, page: int, snippet: str) -> None:
+    affirmative_refs: list[tuple[int, str]] = []
+    negated_refs: list[tuple[int, str]] = []
+    conditional_refs: list[tuple[int, str]] = []
+    historical_refs: list[tuple[int, str]] = []
+    immobilization_refs: list[tuple[int, str]] = []
+    non_prescriptive_mentions: list[tuple[int, str]] = []
+
+    def add_ref(
+        field: str,
+        value: str,
+        page: int,
+        snippet: str,
+        polarity: str = "neutral",
+    ) -> None:
         source_refs.append(
             {
                 "field": field,
                 "extracted_value": value[:200],
                 "page": page,
                 "line_snippet": snippet[:220],
+                "polarity": polarity,
             }
         )
 
@@ -356,45 +454,121 @@ def extract_prescription_fields_from_pages(
                 )
                 if m_immob:
                     immobilization_status = m_immob.group(1).strip()
-                    add_ref("immobilization_status", immobilization_status, page.page_number, line)
+                    add_ref(
+                        "immobilization_status",
+                        immobilization_status,
+                        page.page_number,
+                        line,
+                        polarity="negated"
+                        if any(
+                            re.search(pat, immobilization_status.lower())
+                            for pat in _IMMOBILIZATION_BLOCKER_PATTERNS
+                        )
+                        else "neutral",
+                    )
 
-            for pat in _CONDITIONAL_BLOCKER_PATTERNS:
-                if re.search(pat, low):
-                    start_condition = line
-                    add_ref("start_condition", line, page.page_number, line)
-                    break
+            # Clause-level clearance classification across the line.
+            clauses = [c.strip() for c in re.split(r"[.;]+", line) if c.strip()]
+            line_polarities: list[str] = []
+            for clause in clauses:
+                clause_low = clause.lower()
+                polarity = _classify_clause_polarity(clause)
+                line_polarities.append(polarity)
 
-            for pat in _IMMOBILIZATION_BLOCKER_PATTERNS:
-                if re.search(pat, low):
-                    immobilization_status = line
-                    add_ref("immobilization_status", line, page.page_number, line)
-                    break
+                if any(re.search(pat, clause_low) for pat in _IMMOBILIZATION_BLOCKER_PATTERNS):
+                    immobilization_status = immobilization_status or clause
+                    immobilization_refs.append((page.page_number, clause))
+                    add_ref(
+                        "immobilization_status",
+                        clause,
+                        page.page_number,
+                        clause,
+                        polarity="negated",
+                    )
+                elif polarity == "negated":
+                    negated_refs.append((page.page_number, clause))
+                    add_ref(
+                        "clearance_signal", clause, page.page_number, clause, polarity="negated"
+                    )
+                elif polarity == "conditional":
+                    start_condition = start_condition or clause
+                    conditional_refs.append((page.page_number, clause))
+                    add_ref(
+                        "start_condition", clause, page.page_number, clause, polarity="conditional"
+                    )
+                elif polarity == "historical":
+                    historical_refs.append((page.page_number, clause))
+                    add_ref(
+                        "clearance_signal", clause, page.page_number, clause, polarity="historical"
+                    )
+                elif polarity == "affirmative":
+                    affirmative_refs.append((page.page_number, clause))
+                    add_ref(
+                        "clearance_signal", clause, page.page_number, clause, polarity="affirmative"
+                    )
 
-            # Exercise line parsing: explicit exercise prefix or known movement mention + dosage
-            is_ex_line = bool(
+            # Exercise line parsing: only treat as an active prescribed exercise when formatted as
+            # an exercise directive/item or given explicit dosage AND not non-prescriptive/blocked.
+            has_bullet_or_directive = bool(
                 re.match(r"^(?:exercise\s*\d*\s*:|-\s*|\*\s*|\d+[.)]\s*)", low)
-                or any(
-                    kw in low
-                    for kw in (
-                        "flexion",
-                        "radial",
-                        "pronation",
-                        "tendon",
-                        "dumbbell",
-                        "resistance",
-                        "strengthen",
+            )
+            has_dosage = bool(
+                re.search(r"\b\d+\s*(?:sets?|reps?|repetitions?)\b", low)
+                or re.search(r"\b\d+\s*(?:x|times)\s*(?:/|per\s*)day\b", low)
+            )
+            mentions_movement = any(
+                kw in low
+                for kw in (
+                    "flexion",
+                    "radial",
+                    "pronation",
+                    "tendon",
+                    "dumbbell",
+                    "resistance",
+                    "strengthen",
+                )
+            )
+            is_radiology_line = any(ind in low for ind in _RADIOLOGY_INDICATORS) or low.startswith(
+                ("impression:", "findings:", "history:", "discussion:", "note:", "summary:")
+            )
+            is_non_prescriptive = is_radiology_line or any(
+                re.search(pat, low) for pat in _NON_PRESCRIPTIVE_MENTION_PATTERNS
+            )
+            dominant_line_polarity = (
+                "negated"
+                if "negated" in line_polarities
+                else (
+                    "conditional"
+                    if "conditional" in line_polarities
+                    else (
+                        "historical"
+                        if "historical" in line_polarities
+                        else ("affirmative" if "affirmative" in line_polarities else "neutral")
                     )
                 )
             )
-            if (
-                is_ex_line
-                and ":" not in low.split(" ")[0].rstrip(":")
-                or low.startswith("exercise")
+
+            if mentions_movement and (
+                is_non_prescriptive
+                or dominant_line_polarity in {"negated", "conditional", "historical"}
+                or (not has_bullet_or_directive and not has_dosage)
+            ):
+                non_prescriptive_mentions.append((page.page_number, line))
+                add_ref(
+                    "exercise_mention",
+                    line,
+                    page.page_number,
+                    line,
+                    polarity=dominant_line_polarity,
+                )
+                continue
+
+            if (has_bullet_or_directive or has_dosage) and (
+                low.startswith("exercise") or ":" not in low.split(" ")[0].rstrip(":")
             ):
                 cleaned_ex = re.sub(
                     r"^(?:exercise\s*\d*\s*:|-\s*|\*\s*|\d+[.)]\s*)", "", line, flags=re.IGNORECASE
                 ).strip()
-                # Extract name segment before dosage delimiters
                 name_part = re.split(
                     r"[:;|]|\b\d+\s*sets?\b|\b\d+\s*reps?\b",
                     cleaned_ex,
@@ -449,7 +623,13 @@ def extract_prescription_fields_from_pages(
                             "notes": None,
                         }
                     )
-                    add_ref("exercise", name_part, page.page_number, line)
+                    add_ref(
+                        "exercise",
+                        name_part,
+                        page.page_number,
+                        line,
+                        polarity=dominant_line_polarity,
+                    )
 
     if len(found_sides) > 1:
         prescribed_side = "unknown"
@@ -457,30 +637,72 @@ def extract_prescription_fields_from_pages(
     elif len(found_sides) == 1:
         prescribed_side = next(iter(found_sides))
 
+    if non_prescriptive_mentions:
+        pages_str = ", ".join(str(p) for p, _ in non_prescriptive_mentions[:4])
+        notes_list.append(
+            f"Non-prescriptive, negated, or conditional exercise mention(s) on page(s) {pages_str} "
+            "were kept as context references only and not scheduled."
+        )
+
     has_radiology_markers = any(ind in lower_full for ind in _RADIOLOGY_INDICATORS)
     has_rehab_directive = bool(extracted_exercises) or any(
         kw in lower_full
         for kw in ("exercise", "physiotherapy", "rehab", "reps", "sets", "permitted rom")
     )
 
-    if immobilization_status and any(
-        re.search(pat, immobilization_status.lower()) for pat in _IMMOBILIZATION_BLOCKER_PATTERNS
-    ):
+    immob_text_blocks_motion = bool(immobilization_refs) or bool(
+        immobilization_status
+        and any(
+            re.search(pat, immobilization_status.lower())
+            for pat in _IMMOBILIZATION_BLOCKER_PATTERNS
+        )
+    )
+    has_conflicting_signals = bool(affirmative_refs) and bool(
+        negated_refs or conditional_refs or historical_refs or immob_text_blocks_motion
+    )
+    has_not_yet_cleared = any(
+        re.search(r"\bnot\s+(?:yet\s+)?cleared\b", snippet.lower())
+        for _, snippet in conditional_refs
+    )
+
+    if has_conflicting_signals:
+        aff_pages = sorted({p for p, _ in affirmative_refs})
+        blk_pages = sorted(
+            {
+                p
+                for p, _ in (
+                    negated_refs + conditional_refs + historical_refs + immobilization_refs
+                )
+            }
+        )
+        notes_list.append(
+            f"Conflicting clearance instructions detected (affirmative on page(s) {aff_pages} "
+            f"vs negated/conditional/historical on page(s) {blk_pages}). Requires clarification."
+        )
+        clearance_status = "unclear"
+        doc_classification = "rehabilitation_prescription"
+    elif immob_text_blocks_motion or negated_refs:
+        if negated_refs and not immobilization_status:
+            immobilization_status = negated_refs[0][1]
         clearance_status = "immobilized_no_movement"
         doc_classification = "rehabilitation_prescription"
-    elif start_condition:
+    elif conditional_refs:
         clearance_status = "conditional_unmet"
+        if not start_condition and has_not_yet_cleared:
+            start_condition = conditional_refs[0][1]
         doc_classification = "rehabilitation_prescription"
     elif has_radiology_markers and not extracted_exercises:
         clearance_status = "unclear"
         doc_classification = "xray_report_only"
-    elif extracted_exercises and (
-        "cleared" in lower_full
-        or "begin" in lower_full
-        or "start" in lower_full
-        or start_date is not None
-    ):
+    elif affirmative_refs and extracted_exercises and not historical_refs:
         clearance_status = "cleared_to_start"
+        doc_classification = "rehabilitation_prescription"
+    elif historical_refs and not affirmative_refs:
+        notes_list.append(
+            "Document contains historical clearance/exercise references "
+            "without active start instructions."
+        )
+        clearance_status = "unclear"
         doc_classification = "rehabilitation_prescription"
     elif has_rehab_directive:
         clearance_status = "unclear"
@@ -717,6 +939,145 @@ def _normalize_exercise_inputs(
     return normalized
 
 
+def _build_prescription_snapshot_from_values(
+    *,
+    prescribing_professional: str | None,
+    prescription_date: date | None,
+    prescribed_side: str | None,
+    clearance_status: str,
+    start_date: date | None,
+    end_date: date | None,
+    review_date: date | None,
+    start_condition: str | None,
+    immobilization_status: str | None,
+    permitted_rom_min_deg: float | None,
+    permitted_rom_max_deg: float | None,
+    restrictions: str | None,
+    stop_instructions: str | None,
+    exercises: list[dict],
+) -> dict:
+    return {
+        "prescribing_professional": prescribing_professional,
+        "prescription_date": prescription_date.isoformat() if prescription_date else None,
+        "prescribed_side": prescribed_side,
+        "clearance_status": clearance_status,
+        "start_date": start_date.isoformat() if start_date else None,
+        "end_date": end_date.isoformat() if end_date else None,
+        "review_date": review_date.isoformat() if review_date else None,
+        "start_condition": start_condition,
+        "immobilization_status": immobilization_status,
+        "permitted_rom_min_deg": permitted_rom_min_deg,
+        "permitted_rom_max_deg": permitted_rom_max_deg,
+        "restrictions": restrictions,
+        "stop_instructions": stop_instructions,
+        "exercises": exercises,
+    }
+
+
+def _snapshot_from_rx(rx: RehabilitationPrescription) -> dict:
+    exs_raw: list[dict] = json.loads(rx.prescribed_exercises_json or "[]")
+    return _build_prescription_snapshot_from_values(
+        prescribing_professional=rx.prescribing_professional,
+        prescription_date=rx.prescription_date,
+        prescribed_side=rx.prescribed_side,
+        clearance_status=rx.clearance_status,
+        start_date=rx.start_date,
+        end_date=rx.end_date,
+        review_date=rx.review_date,
+        start_condition=rx.start_condition,
+        immobilization_status=rx.immobilization_status,
+        permitted_rom_min_deg=rx.permitted_rom_min_deg,
+        permitted_rom_max_deg=rx.permitted_rom_max_deg,
+        restrictions=rx.restrictions,
+        stop_instructions=rx.stop_instructions,
+        exercises=exs_raw,
+    )
+
+
+def record_prescription_revision(
+    db: Session,
+    rx: RehabilitationPrescription,
+    *,
+    actor: User,
+    event_type: str,
+    new_snapshot: dict,
+    previous_snapshot: dict | None,
+) -> PrescriptionRevision:
+    """Append an immutable revision entry without overwriting original_extracted_json."""
+    existing_revs = db.scalars(
+        select(PrescriptionRevision)
+        .where(PrescriptionRevision.prescription_id == rx.id)
+        .order_by(PrescriptionRevision.revision_number.desc())
+    ).all()
+    next_rev_num = (existing_revs[0].revision_number + 1) if existing_revs else 1
+
+    if previous_snapshot is None:
+        changed_fields = [k for k, v in new_snapshot.items() if v not in (None, [], "")]
+    else:
+        changed_fields = [
+            key for key in new_snapshot if previous_snapshot.get(key) != new_snapshot.get(key)
+        ]
+
+    revision = PrescriptionRevision(
+        prescription_id=rx.id,
+        revision_number=next_rev_num,
+        event_type=event_type,
+        changed_by_user_id=actor.id,
+        changed_by_name=actor.full_name,
+        changed_by_role=actor.role,
+        source_verification_status=rx.source_verification_status,
+        changed_fields_json=json.dumps(changed_fields),
+        reviewed_snapshot_json=json.dumps(new_snapshot),
+    )
+    db.add(revision)
+    return revision
+
+
+def _summarize_plan_differences(
+    existing_plan: ExercisePlan,
+    rx: RehabilitationPrescription,
+    new_items: list[PlanExercise],
+    catalog_by_id: dict[str, Exercise],
+) -> list[str]:
+    diffs: list[str] = []
+    old_summary = [
+        f"{item.exercise.name if item.exercise else item.exercise_id} "
+        f"({item.sets}x{item.reps_per_set})"
+        for item in existing_plan.items
+    ]
+    new_summary = [
+        f"{catalog_by_id[item.exercise_id].name if item.exercise_id in catalog_by_id else item.exercise_id} "  # noqa: E501
+        f"({item.sets}x{item.reps_per_set})"
+        for item in new_items
+    ]
+    if old_summary != new_summary:
+        old_str = ", ".join(old_summary) or "none"
+        new_str = ", ".join(new_summary) or "none"
+        diffs.append(f"Exercises: current [{old_str}] vs new [{new_str}].")
+    if (
+        existing_plan.permitted_rom_min_deg != rx.permitted_rom_min_deg
+        or existing_plan.permitted_rom_max_deg != rx.permitted_rom_max_deg
+    ):
+        old_rom = f"{existing_plan.permitted_rom_min_deg}..{existing_plan.permitted_rom_max_deg}"
+        new_rom = f"{rx.permitted_rom_min_deg}..{rx.permitted_rom_max_deg}"
+        diffs.append(f"Permitted ROM: current {old_rom} deg vs new {new_rom} deg.")
+    if (existing_plan.effective_start_date != rx.start_date) or (
+        existing_plan.effective_end_date != rx.end_date
+    ):
+        old_win = f"{existing_plan.effective_start_date}..{existing_plan.effective_end_date}"
+        new_win = f"{rx.start_date}..{rx.end_date}"
+        diffs.append(f"Schedule window: current {old_win} vs new {new_win}.")
+    if (existing_plan.restrictions or None) != (
+        rx.restrictions or rx.immobilization_status or None
+    ):
+        diffs.append("Restrictions or immobilization guidance changed.")
+    if (existing_plan.stop_instructions or None) != (rx.stop_instructions or None):
+        diffs.append("Stop instructions changed.")
+    if not diffs:
+        diffs.append("Source prescription metadata or attribution updated.")
+    return diffs
+
+
 def serialize_prescription(db: Session, rx: RehabilitationPrescription) -> PrescriptionResponse:
     orig = json.loads(rx.original_extracted_json) if rx.original_extracted_json else None
     refs_raw = json.loads(rx.source_references_json) if rx.source_references_json else []
@@ -732,6 +1093,11 @@ def serialize_prescription(db: Session, rx: RehabilitationPrescription) -> Presc
         .where(ExercisePlan.prescription_id == rx.id)
         .order_by(ExercisePlan.version_number.desc())
     )
+    revisions = db.scalars(
+        select(PrescriptionRevision)
+        .where(PrescriptionRevision.prescription_id == rx.id)
+        .order_by(PrescriptionRevision.revision_number.asc())
+    ).all()
 
     doc_url = f"/api/v1/prescriptions/{rx.id}/document" if rx.document_rel_path else None
     return PrescriptionResponse(
@@ -749,6 +1115,22 @@ def serialize_prescription(db: Session, rx: RehabilitationPrescription) -> Presc
         raw_extracted_text=rx.raw_extracted_text,
         original_extracted_fields=orig,
         source_references=[PrescriptionSourceReference.model_validate(r) for r in refs_raw],
+        revisions=[
+            PrescriptionRevisionResponse(
+                id=rev.id,
+                prescription_id=rev.prescription_id,
+                revision_number=rev.revision_number,
+                event_type=rev.event_type,
+                changed_by_user_id=rev.changed_by_user_id,
+                changed_by_name=rev.changed_by_name,
+                changed_by_role=rev.changed_by_role,
+                source_verification_status=rev.source_verification_status,  # type: ignore[arg-type]
+                changed_fields=[str(x) for x in json.loads(rev.changed_fields_json or "[]")],
+                reviewed_snapshot=json.loads(rev.reviewed_snapshot_json or "{}"),
+                created_at=rev.created_at,
+            )
+            for rev in revisions
+        ],
         extraction_notes=rx.extraction_notes,
         prescribing_professional=rx.prescribing_professional,
         prescription_date=rx.prescription_date,
@@ -803,15 +1185,20 @@ def organize_plan_from_prescription(
     actor: User,
     *,
     schedule_timezone: str | None = None,
-) -> ExercisePlan:
-    """Deterministically prepare a patient plan from reviewed prescription instructions.
+    confirm_replace_existing: bool = False,
+    confirm_replace_paused: bool = False,
+) -> tuple[ExercisePlan, PlanReplacementReview | None]:
+    """Deterministically prepare a patient plan while protecting existing usable or paused plans.
 
-    Never sets approved_by_id or falsely marks clinician verification.
+    - Never sets approved_by_id or falsely marks clinician verification.
+    - Incomplete or ambiguous prescriptions never supersede an active/ready/approved/paused plan.
+    - Express movement prohibition / immobilization automatically pauses active/ready plans.
+    - Paused or usable plans require explicit confirmation before replacement.
     """
     catalog = ensure_exercise_catalog(db)
     catalog_by_id = {ex.id: ex for ex in catalog}
     exs_raw: list[dict] = json.loads(rx.prescribed_exercises_json or "[]")
-    reasons: list[str] = json.loads(rx.clarification_needed_reasons_json or "[]")
+    reasons: list[str] = list(json.loads(rx.clarification_needed_reasons_json or "[]"))
 
     now = datetime.now(UTC)
     patient = db.get(User, case.patient_id)
@@ -841,29 +1228,176 @@ def organize_plan_from_prescription(
             )
 
     is_ready = len(reasons) == 0 and len(plan_items) > 0
-    new_status = "ready_from_prescription" if is_ready else "needs_clarification"
     plan_source = "demo_prescription" if rx.is_demo_sample else "recorded_prescription"
     verification_status = "synthetic_demo" if rx.is_demo_sample else "patient_reported"
 
     prior_plans = db.scalars(
-        select(ExercisePlan).where(
+        select(ExercisePlan)
+        .options(selectinload(ExercisePlan.items).selectinload(PlanExercise.exercise))
+        .where(
             ExercisePlan.case_id == case.id,
             ExercisePlan.status.in_(
                 ["active", "ready_from_prescription", "needs_clarification", "paused", "approved"]
             ),
         )
+        .order_by(ExercisePlan.version_number.desc())
     ).all()
+    usable_existing = [
+        p for p in prior_plans if p.status in {"active", "ready_from_prescription", "approved"}
+    ]
+    paused_existing = [p for p in prior_plans if p.status == "paused"]
+
     next_ver = _next_plan_version(db, case.id)
     supersedes_id: str | None = None
-    for prior in prior_plans:
-        # Preserve an active clinician-approved plan if a clarification-only upload is incomplete.
-        if prior.plan_source == "clinician_approved" and prior.status == "active" and not is_ready:
-            continue
-        prior.status = "superseded"
-        prior.status_reason = f"Superseded by version {next_ver}."
-        prior.updated_at = now
-        if supersedes_id is None:
-            supersedes_id = prior.id
+    replacement_review: PlanReplacementReview | None = None
+    new_status = "ready_from_prescription" if is_ready else "needs_clarification"
+
+    # Case 1: New instructions expressly prohibit movement -> automatically pause usable plans.
+    if rx.clearance_status == "immobilized_no_movement":
+        pause_reason = (
+            "Automatically paused: newer prescription instructions record immobilization or "
+            f"prohibit wrist movement ({rx.immobilization_status or 'do not move wrist'})."
+        )
+        paused_target: ExercisePlan | None = paused_existing[0] if paused_existing else None
+        for prior in usable_existing:
+            prior.status = "paused"
+            prior.status_reason = pause_reason
+            prior.updated_at = now
+            paused_target = paused_target or prior
+            db.add(
+                AuditEvent(
+                    actor_user_id=actor.id,
+                    action="plan.auto_pause_from_prescription",
+                    resource_type="exercise_plan",
+                    resource_id=prior.id,
+                )
+            )
+        for prior in prior_plans:
+            if prior.status == "needs_clarification":
+                prior.status = "superseded"
+                prior.status_reason = f"Superseded by version {next_ver}."
+                prior.updated_at = now
+        if paused_target is not None:
+            replacement_review = PlanReplacementReview(
+                requires_confirmation=False,
+                existing_plan_id=paused_target.id,
+                existing_plan_version=paused_target.version_number,
+                existing_plan_status="paused",
+                existing_plan_source=paused_target.plan_source,  # type: ignore[arg-type]
+                existing_status_reason=paused_target.status_reason,
+                paused_due_to_contraindication=True,
+                message=(
+                    f"Existing plan v{paused_target.version_number} was automatically paused "
+                    "because the new instructions prohibit wrist movement."
+                ),
+                summary_differences=_summarize_plan_differences(
+                    paused_target, rx, plan_items, catalog_by_id
+                ),
+            )
+        new_status = "needs_clarification"
+
+    # Case 2: Incomplete / unclear instructions must NEVER supersede usable or paused plans.
+    elif not is_ready:
+        for prior in prior_plans:
+            if prior.status == "needs_clarification":
+                prior.status = "superseded"
+                prior.status_reason = f"Superseded by clarification draft v{next_ver}."
+                prior.updated_at = now
+                if supersedes_id is None:
+                    supersedes_id = prior.id
+        protected = (
+            usable_existing[0]
+            if usable_existing
+            else (paused_existing[0] if paused_existing else None)
+        )
+        if protected is not None:
+            replacement_review = PlanReplacementReview(
+                requires_confirmation=False,
+                existing_plan_id=protected.id,
+                existing_plan_version=protected.version_number,
+                existing_plan_status=protected.status,  # type: ignore[arg-type]
+                existing_plan_source=protected.plan_source,  # type: ignore[arg-type]
+                existing_status_reason=protected.status_reason,
+                paused_due_to_contraindication=False,
+                message=(
+                    f"Unclear or incomplete prescription saved as v{next_ver} "
+                    f"(needs clarification). Existing {protected.status} plan "
+                    f"v{protected.version_number} was preserved unchanged."
+                ),
+                summary_differences=_summarize_plan_differences(
+                    protected, rx, plan_items, catalog_by_id
+                ),
+            )
+
+    # Case 3: Ready prescription vs existing paused plan -> requires confirm_replace_paused.
+    elif paused_existing and not confirm_replace_paused:
+        paused_target = paused_existing[0]
+        new_status = "needs_clarification"
+        reasons.append(
+            f"Existing paused plan v{paused_target.version_number} cannot be silently resumed or "
+            "replaced. Review differences and explicitly confirm replacement."
+        )
+        for prior in prior_plans:
+            if prior.status == "needs_clarification":
+                prior.status = "superseded"
+                prior.status_reason = f"Superseded by pending review v{next_ver}."
+                prior.updated_at = now
+        replacement_review = PlanReplacementReview(
+            requires_confirmation=True,
+            existing_plan_id=paused_target.id,
+            existing_plan_version=paused_target.version_number,
+            existing_plan_status="paused",
+            existing_plan_source=paused_target.plan_source,  # type: ignore[arg-type]
+            existing_status_reason=paused_target.status_reason,
+            paused_due_to_contraindication=False,
+            message=(
+                f"Existing plan v{paused_target.version_number} is currently paused"
+                f"{f' ({paused_target.status_reason})' if paused_target.status_reason else ''}. "
+                "Confirm replacement before activating this new prescription schedule."
+            ),
+            summary_differences=_summarize_plan_differences(
+                paused_target, rx, plan_items, catalog_by_id
+            ),
+        )
+
+    # Case 4: Ready prescription vs existing usable plan -> requires confirm_replace_existing.
+    elif usable_existing and not confirm_replace_existing:
+        usable_target = usable_existing[0]
+        new_status = "needs_clarification"
+        reasons.append(
+            f"Existing usable plan v{usable_target.version_number} ({usable_target.status}) "
+            "remains active until you review the comparison and confirm replacement."
+        )
+        for prior in prior_plans:
+            if prior.status == "needs_clarification":
+                prior.status = "superseded"
+                prior.status_reason = f"Superseded by pending review v{next_ver}."
+                prior.updated_at = now
+        replacement_review = PlanReplacementReview(
+            requires_confirmation=True,
+            existing_plan_id=usable_target.id,
+            existing_plan_version=usable_target.version_number,
+            existing_plan_status=usable_target.status,  # type: ignore[arg-type]
+            existing_plan_source=usable_target.plan_source,  # type: ignore[arg-type]
+            existing_status_reason=usable_target.status_reason,
+            paused_due_to_contraindication=False,
+            message=(
+                f"A usable plan v{usable_target.version_number} ({usable_target.status}) already "
+                "exists for this case. Review differences and confirm replacement to switch plans."
+            ),
+            summary_differences=_summarize_plan_differences(
+                usable_target, rx, plan_items, catalog_by_id
+            ),
+        )
+
+    # Case 5: Ready prescription with no protected blocker (or explicitly confirmed replacement).
+    else:
+        for prior in prior_plans:
+            prior.status = "superseded"
+            prior.status_reason = f"Superseded by confirmed version {next_ver}."
+            prior.updated_at = now
+            if supersedes_id is None:
+                supersedes_id = prior.id
 
     clinical_note = (
         "Synthetic non-clinical sample prescription for isolated demo."
@@ -888,7 +1422,7 @@ def organize_plan_from_prescription(
         clinician_id=None,
         approved_by_id=None,
         approved_at=None,
-        activated_at=now if is_ready else None,
+        activated_at=now if new_status == "ready_from_prescription" else None,
         reviewed_by_user_id=rx.reviewed_by_user_id or actor.id,
         reviewed_at=rx.reviewed_at or now,
         catalog_mapping_version=rx.catalog_mapping_version,
@@ -917,7 +1451,7 @@ def organize_plan_from_prescription(
     )
     db.commit()
     db.expire_all()
-    return load_plan_or_404(db, plan.id)
+    return load_plan_or_404(db, plan.id), replacement_review
 
 
 def create_manual_or_reviewed_prescription(
@@ -928,7 +1462,7 @@ def create_manual_or_reviewed_prescription(
     *,
     existing_rx: RehabilitationPrescription | None = None,
     is_demo_sample: bool = False,
-) -> tuple[RehabilitationPrescription, ExercisePlan | None]:
+) -> tuple[RehabilitationPrescription, ExercisePlan | None, PlanReplacementReview | None]:
     catalog = ensure_exercise_catalog(db)
     catalog_by_slug = {ex.slug: ex for ex in catalog}
     normalized_exs = _normalize_exercise_inputs(payload.exercises, catalog_by_slug)
@@ -938,23 +1472,6 @@ def create_manual_or_reviewed_prescription(
         if is_demo_sample
         else (existing_rx.document_classification if existing_rx is not None else "manual_entry")
     )
-    # Keep xray_report_only classification when original document lacked rehab clearance.
-    if (
-        existing_rx is not None
-        and existing_rx.document_classification == "xray_report_only"
-        and payload.clearance_status == "cleared_to_start"
-        and len(normalized_exs) > 0
-        and any(e.get("mapping_status") == "mapped" for e in normalized_exs)
-        and payload.prescribing_professional
-        and payload.prescription_date is not None
-    ):
-        # Preserve original extracted snapshot in original_extracted_json while recording that
-        # an uploaded radiology report alone cannot pass as rehab clearance unless an actual
-        # prescription is entered separately — wait: keep xray_report_only blocked unless replaced
-        # by an uploaded rehab prescription or explicit manual prescription! Wait: for review of an
-        # xray_report_only upload, keep doc_class = "xray_report_only" so patient cannot simply tick
-        # "cleared" on an X-ray report!
-        pass
 
     reasons = evaluate_prescription_readiness(
         case,
@@ -976,23 +1493,24 @@ def create_manual_or_reviewed_prescription(
     )
 
     now = datetime.now(UTC)
+    new_snapshot = _build_prescription_snapshot_from_values(
+        prescribing_professional=payload.prescribing_professional,
+        prescription_date=payload.prescription_date,
+        prescribed_side=payload.prescribed_side,
+        clearance_status=payload.clearance_status,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        review_date=payload.review_date,
+        start_condition=payload.start_condition,
+        immobilization_status=payload.immobilization_status,
+        permitted_rom_min_deg=payload.permitted_rom_min_deg,
+        permitted_rom_max_deg=payload.permitted_rom_max_deg,
+        restrictions=payload.restrictions,
+        stop_instructions=payload.stop_instructions,
+        exercises=normalized_exs,
+    )
+
     if existing_rx is None:
-        initial_snapshot = {
-            "prescribing_professional": payload.prescribing_professional,
-            "prescription_date": payload.prescription_date.isoformat()
-            if payload.prescription_date
-            else None,
-            "prescribed_side": payload.prescribed_side,
-            "clearance_status": payload.clearance_status,
-            "start_date": payload.start_date.isoformat() if payload.start_date else None,
-            "end_date": payload.end_date.isoformat() if payload.end_date else None,
-            "review_date": payload.review_date.isoformat() if payload.review_date else None,
-            "permitted_rom_min_deg": payload.permitted_rom_min_deg,
-            "permitted_rom_max_deg": payload.permitted_rom_max_deg,
-            "restrictions": payload.restrictions,
-            "stop_instructions": payload.stop_instructions,
-            "exercises": normalized_exs,
-        }
         rx = RehabilitationPrescription(
             case_id=case.id,
             uploaded_by_id=actor.id,
@@ -1000,7 +1518,7 @@ def create_manual_or_reviewed_prescription(
             source_verification_status="synthetic_demo" if is_demo_sample else "patient_reported",
             extraction_status="demo_sample" if is_demo_sample else "manual_entry",
             document_classification=doc_class,
-            original_extracted_json=json.dumps(initial_snapshot),
+            original_extracted_json=json.dumps(new_snapshot),
             source_references_json="[]",
             prescribing_professional=payload.prescribing_professional,
             prescription_date=payload.prescription_date,
@@ -1025,14 +1543,27 @@ def create_manual_or_reviewed_prescription(
         )
         db.add(rx)
         db.flush()
+        record_prescription_revision(
+            db,
+            rx,
+            actor=actor,
+            event_type="demo_sample" if is_demo_sample else "manual_entry",
+            new_snapshot=new_snapshot,
+            previous_snapshot=None,
+        )
     else:
         if existing_rx.case_id != case.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Prescription not found for case."
             )
         rx = existing_rx
+        previous_snapshot = _snapshot_from_rx(rx)
         if rx.document_rel_path:
             rx.source_kind = "uploaded_and_reviewed"
+        # Preserve original_extracted_json; patient edits never become clinician_verified.
+        rx.source_verification_status = (
+            "synthetic_demo" if rx.is_demo_sample else "patient_reported"
+        )
         rx.prescribing_professional = payload.prescribing_professional
         rx.prescription_date = payload.prescription_date
         rx.prescribed_side = payload.prescribed_side
@@ -1052,6 +1583,14 @@ def create_manual_or_reviewed_prescription(
         rx.reviewed_by_name = actor.full_name
         rx.reviewed_at = now
         rx.updated_at = now
+        record_prescription_revision(
+            db,
+            rx,
+            actor=actor,
+            event_type="patient_review",
+            new_snapshot=new_snapshot,
+            previous_snapshot=previous_snapshot,
+        )
 
     db.add(
         AuditEvent(
@@ -1065,8 +1604,15 @@ def create_manual_or_reviewed_prescription(
     db.refresh(rx)
 
     plan: ExercisePlan | None = None
+    replacement_review: PlanReplacementReview | None = None
     if payload.organize_plan:
-        plan = organize_plan_from_prescription(
-            db, case, rx, actor, schedule_timezone=payload.schedule_timezone
+        plan, replacement_review = organize_plan_from_prescription(
+            db,
+            case,
+            rx,
+            actor,
+            schedule_timezone=payload.schedule_timezone,
+            confirm_replace_existing=payload.confirm_replace_existing,
+            confirm_replace_paused=payload.confirm_replace_paused,
         )
-    return rx, plan
+    return rx, plan, replacement_review

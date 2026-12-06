@@ -230,8 +230,9 @@ export function AuthPanel() {
         <div>
           <p className="font-semibold text-slate-900">Non-Clinical Sample Prescription Demo</p>
           <p className="mt-0.5 text-slate-600">
-            Explore the prescription-organized exercise flow with an isolated synthetic demo account
-            and sample wrist prescription (kept separate from real patient cases).
+            Creates a separate temporary demo workspace just for this browser session (kept isolated
+            from other visitors and real patient cases; expires automatically). Do not upload
+            personal medical documents in demo mode.
           </p>
         </div>
         <button

@@ -2260,4 +2260,393 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("renders demo privacy warnings, extraction polarity, revision history, and replacement confirmation UI", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (url.endsWith("/api/v1/health")) {
+        return jsonResponse(HEALTH_OK);
+      }
+      if (url.endsWith("/api/v1/auth/me")) {
+        return jsonResponse({
+          user: {
+            id: "demo-visitor-1",
+            email: "demo.a1b2c3d4e5f6@demo.local",
+            full_name: "Demo Visitor A1B2C3 (Isolated Synthetic)",
+            role: "patient",
+            is_demo_account: true,
+            is_active: true,
+            created_at: "2026-12-06T00:00:00Z",
+          },
+          csrf_token: "csrf-demo-iso",
+          expires_at: "2026-12-07T04:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/exercises")) {
+        return jsonResponse([
+          {
+            id: "ex-flex",
+            slug: "wrist_flexion_extension",
+            name: "Active Wrist Flexion & Extension",
+            anatomical_region: "wrist",
+            description: "Gentle movement.",
+            instructions: "Move smoothly.",
+            camera_positioning: "Side-on",
+            tracking_support_status: "supported",
+            source: "Rehab catalog",
+            clinical_review_status: "Needs Rx",
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/cases")) {
+        return jsonResponse([
+          {
+            id: "case-iso-1",
+            patient_id: "demo-visitor-1",
+            patient_name: "Demo Visitor",
+            title: "Sample Right Wrist Case",
+            affected_side: "right",
+            injury_date: null,
+            patient_reported_context: null,
+            clinician_confirmed_diagnosis: null,
+            treatment_immobilization: null,
+            restrictions: null,
+            diagnosis_confirmed_by_id: null,
+            diagnosis_confirmed_at: null,
+            assigned_clinician: null,
+            scans: [],
+            created_at: "2026-12-06T00:00:00Z",
+            updated_at: "2026-12-06T00:00:00Z",
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/cases/case-iso-1/prescriptions") && method === "GET") {
+        return jsonResponse([
+          {
+            id: "rx-iso-1",
+            case_id: "case-iso-1",
+            uploaded_by_id: "demo-visitor-1",
+            source_kind: "uploaded_document",
+            source_verification_status: "synthetic_demo",
+            original_filename: "sample_rx.txt",
+            mime_type: "text/plain",
+            file_size_bytes: 120,
+            document_url: "/api/v1/prescriptions/rx-iso-1/document",
+            extraction_status: "extracted_text",
+            document_classification: "rehabilitation_prescription",
+            raw_extracted_text: "Not yet cleared to begin.",
+            original_extracted_fields: {
+              clearance_status: "conditional_unmet",
+              prescribed_side: "right",
+            },
+            source_references: [
+              {
+                field: "clearance_signal",
+                extracted_value: "Do not start wrist exercises",
+                page: 1,
+                line_snippet: "Do not start wrist exercises",
+                polarity: "negated",
+              },
+            ],
+            revisions: [
+              {
+                id: "rev-1",
+                prescription_id: "rx-iso-1",
+                revision_number: 1,
+                event_type: "extracted_initial",
+                changed_by_user_id: "demo-visitor-1",
+                changed_by_name: "Demo Visitor",
+                changed_by_role: "patient",
+                source_verification_status: "synthetic_demo",
+                changed_fields: ["clearance_status"],
+                reviewed_snapshot: { clearance_status: "conditional_unmet" },
+                created_at: "2026-12-06T00:00:00Z",
+              },
+            ],
+            extraction_notes: "Conditional / negated statement found.",
+            prescribing_professional: "Dr. Demo",
+            prescription_date: "2026-12-01",
+            prescribed_side: "right",
+            clearance_status: "conditional_unmet",
+            start_date: "2026-12-02",
+            end_date: null,
+            review_date: null,
+            start_condition: "After reassessment",
+            immobilization_status: null,
+            permitted_rom_min_deg: -40,
+            permitted_rom_max_deg: 40,
+            restrictions: null,
+            stop_instructions: "Stop on pain.",
+            exercises: [
+              {
+                raw_name: "Active Wrist Flexion & Extension",
+                catalog_exercise_id: "ex-flex",
+                exercise_slug: "wrist_flexion_extension",
+                exercise_name: "Active Wrist Flexion & Extension",
+                tracking_support_status: "supported",
+                mapping_status: "mapped",
+                mapping_reason: "Matched",
+                sets: 1,
+                reps_per_set: 5,
+                hold_seconds: 0,
+                frequency_per_day: 1,
+                target_rom_deg: 35,
+                notes: null,
+              },
+            ],
+            clarification_needed_reasons: ["Unmet condition"],
+            catalog_mapping_version: "wrist_catalog_map_v1",
+            reviewed_by_user_id: "demo-visitor-1",
+            reviewed_by_name: "Demo Visitor",
+            reviewed_at: "2026-12-06T00:00:00Z",
+            is_demo_sample: true,
+            plan_id: "plan-v2",
+            plan_status: "needs_clarification",
+            created_at: "2026-12-06T00:00:00Z",
+            updated_at: "2026-12-06T00:00:00Z",
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/prescriptions/rx-iso-1/review") && method === "PATCH") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const confirmed = Boolean(body.confirm_replace_existing);
+        return jsonResponse({
+          prescription: {
+            id: "rx-iso-1",
+            case_id: "case-iso-1",
+            uploaded_by_id: "demo-visitor-1",
+            source_kind: "uploaded_and_reviewed",
+            source_verification_status: "synthetic_demo",
+            original_filename: "sample_rx.txt",
+            mime_type: "text/plain",
+            file_size_bytes: 120,
+            document_url: "/api/v1/prescriptions/rx-iso-1/document",
+            extraction_status: "extracted_text",
+            document_classification: "rehabilitation_prescription",
+            raw_extracted_text: "Not yet cleared to begin.",
+            original_extracted_fields: {
+              clearance_status: "conditional_unmet",
+              prescribed_side: "right",
+            },
+            source_references: [
+              {
+                field: "clearance_signal",
+                extracted_value: "Do not start wrist exercises",
+                page: 1,
+                line_snippet: "Do not start wrist exercises",
+                polarity: "negated",
+              },
+            ],
+            revisions: [
+              {
+                id: "rev-1",
+                prescription_id: "rx-iso-1",
+                revision_number: 1,
+                event_type: "extracted_initial",
+                changed_by_user_id: "demo-visitor-1",
+                changed_by_name: "Demo Visitor",
+                changed_by_role: "patient",
+                source_verification_status: "synthetic_demo",
+                changed_fields: ["clearance_status"],
+                reviewed_snapshot: { clearance_status: "conditional_unmet" },
+                created_at: "2026-12-06T00:00:00Z",
+              },
+              {
+                id: "rev-2",
+                prescription_id: "rx-iso-1",
+                revision_number: 2,
+                event_type: "patient_review",
+                changed_by_user_id: "demo-visitor-1",
+                changed_by_name: "Demo Visitor",
+                changed_by_role: "patient",
+                source_verification_status: "synthetic_demo",
+                changed_fields: ["clearance_status"],
+                reviewed_snapshot: { clearance_status: "cleared_to_start" },
+                created_at: "2026-12-06T00:01:00Z",
+              },
+            ],
+            extraction_notes: "Reviewed.",
+            prescribing_professional: "Dr. Demo",
+            prescription_date: "2026-12-01",
+            prescribed_side: "right",
+            clearance_status: "cleared_to_start",
+            start_date: "2026-12-02",
+            end_date: null,
+            review_date: null,
+            start_condition: null,
+            immobilization_status: null,
+            permitted_rom_min_deg: -40,
+            permitted_rom_max_deg: 40,
+            restrictions: null,
+            stop_instructions: "Stop on pain.",
+            exercises: [],
+            clarification_needed_reasons: [],
+            catalog_mapping_version: "wrist_catalog_map_v1",
+            reviewed_by_user_id: "demo-visitor-1",
+            reviewed_by_name: "Demo Visitor",
+            reviewed_at: "2026-12-06T00:01:00Z",
+            is_demo_sample: true,
+            plan_id: confirmed ? "plan-v3" : "plan-v2",
+            plan_status: confirmed ? "ready_from_prescription" : "needs_clarification",
+            created_at: "2026-12-06T00:00:00Z",
+            updated_at: "2026-12-06T00:01:00Z",
+          },
+          plan: {
+            id: confirmed ? "plan-v3" : "plan-v2",
+            case_id: "case-iso-1",
+            version_number: confirmed ? 3 : 2,
+            status: confirmed ? "ready_from_prescription" : "needs_clarification",
+            plan_source: "demo_prescription",
+            exercises: [],
+            created_by_id: "demo-visitor-1",
+            clinician_id: null,
+            clinician_name: null,
+            approved_by_id: null,
+            approved_at: null,
+            activated_at: null,
+            effective_start_date: "2026-12-02",
+            effective_end_date: null,
+            review_date: null,
+            permitted_rom_min_deg: -40,
+            permitted_rom_max_deg: 40,
+            restrictions: null,
+            stop_instructions: "Stop on pain.",
+            clinical_notes: null,
+            status_reason: null,
+            supersedes_plan_id: null,
+            created_at: "2026-12-06T00:01:00Z",
+            updated_at: "2026-12-06T00:01:00Z",
+          },
+          replacement_review: confirmed
+            ? null
+            : {
+                requires_confirmation: true,
+                existing_plan_id: "plan-v1",
+                existing_plan_version: 1,
+                existing_plan_status: "ready_from_prescription",
+                existing_plan_source: "demo_prescription",
+                existing_status_reason: null,
+                paused_due_to_contraindication: false,
+                message: "Confirm replacement of plan v1.",
+                summary_differences: ["Schedule window changed."],
+              },
+        });
+      }
+      if (url.endsWith("/api/v1/today-exercises")) {
+        return jsonResponse([
+          {
+            case_id: "case-iso-1",
+            case_title: "Sample Right Wrist Case",
+            affected_side: "right",
+            as_of_date: "2026-12-06",
+            schedule_timezone: "UTC",
+            availability: "ready_from_prescription",
+            patient_workflow_state: "ready_from_prescription",
+            message: "Prepared from non-clinical sample prescription (plan v1).",
+            clarification_reasons: [],
+            pending_clarification_plan: {
+              id: "plan-v2",
+              case_id: "case-iso-1",
+              version_number: 2,
+              status: "needs_clarification",
+              exercises: [],
+              created_by_id: "demo-visitor-1",
+              clinician_id: null,
+              clinician_name: null,
+              approved_by_id: null,
+              approved_at: null,
+              activated_at: null,
+              effective_start_date: null,
+              effective_end_date: null,
+              review_date: null,
+              permitted_rom_min_deg: null,
+              permitted_rom_max_deg: null,
+              restrictions: null,
+              stop_instructions: null,
+              clinical_notes: null,
+              status_reason: null,
+              supersedes_plan_id: null,
+              created_at: "2026-12-06T00:00:00Z",
+              updated_at: "2026-12-06T00:00:00Z",
+            },
+            pending_clarification_reasons: ["Unmet condition"],
+            educational_context: [],
+            plan: {
+              id: "plan-v1",
+              case_id: "case-iso-1",
+              version_number: 1,
+              status: "ready_from_prescription",
+              plan_source: "demo_prescription",
+              source_verification_status: "synthetic_demo",
+              exercises: [],
+              created_by_id: "demo-visitor-1",
+              clinician_id: null,
+              clinician_name: null,
+              approved_by_id: null,
+              approved_at: null,
+              activated_at: "2026-12-06T00:00:00Z",
+              effective_start_date: "2026-12-01",
+              effective_end_date: null,
+              review_date: null,
+              permitted_rom_min_deg: -40,
+              permitted_rom_max_deg: 40,
+              restrictions: null,
+              stop_instructions: "Stop on pain.",
+              clinical_notes: null,
+              status_reason: null,
+              supersedes_plan_id: null,
+              created_at: "2026-12-06T00:00:00Z",
+              updated_at: "2026-12-06T00:00:00Z",
+            },
+            exercises: [],
+          },
+        ]);
+      }
+      return jsonResponse([]);
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(
+        <AppProviders>
+          <MemoryRouter initialEntries={["/exercises"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AppProviders>,
+      );
+
+      expect(
+        await screen.findByText(
+          /Do not upload personal X-rays or private medical documents in demo mode/,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText(/Newer prescription upload v2 is waiting for clarification/),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByRole("link", { name: "X-rays & Prescriptions" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Review extracted instructions" }),
+      );
+
+      expect(await screen.findByText("negated")).toBeInTheDocument();
+      expect(screen.getByText(/Provenance & Append-Only Revision History/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Save & Organize Schedule" }));
+      expect(
+        await screen.findByRole("region", { name: "Plan replacement review" }),
+      ).toBeInTheDocument();
+      await user.click(
+        screen.getByLabelText(/Confirm replacing existing ready_from_prescription plan v1/),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Confirm Replacement & Activate Schedule" }),
+      );
+      expect(await screen.findByText(/Prepared exercise schedule v3/)).toBeInTheDocument();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

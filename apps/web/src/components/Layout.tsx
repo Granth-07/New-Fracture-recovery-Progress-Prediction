@@ -294,9 +294,12 @@ export function Layout({ children }: { children?: ReactNode }) {
               role="status"
               className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
             >
-              <strong className="font-semibold">Non-Clinical Sample Demo Active:</strong> Using an
-              isolated demo account and synthetic sample prescription. Demo sessions are tagged
-              separately and never mixed into real patient cases.
+              <strong className="font-semibold">Temporary Isolated Demo Workspace Active:</strong>{" "}
+              This visitor session uses a separate synthetic sample workspace that expires
+              automatically and is never shared with other visitors or real patient cases.{" "}
+              <strong className="font-semibold">
+                Do not upload personal X-rays or private medical documents in demo mode.
+              </strong>
             </div>
           )}
           {children ?? <Outlet />}
