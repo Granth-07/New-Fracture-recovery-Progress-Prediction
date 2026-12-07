@@ -54,6 +54,7 @@ function circularMeanAndSpreadDeg(angles: readonly number[]): {
 export class WristFlexExtTracker {
   private readonly cycleMode: CycleMode;
   private readonly targetReps: number | null;
+  private readonly maxNeutralOffsetDeg: number;
   private readonly calibrationFramesNeeded: number;
   private readonly maxCalibrationStdDeg: number;
   private readonly maxCalibrationSpanDeg: number;
@@ -102,6 +103,7 @@ export class WristFlexExtTracker {
   private lastSnapshot: TrackerSnapshot;
 
   constructor(config: TrackerConfig = {}) {
+    this.maxNeutralOffsetDeg = config.maxNeutralOffsetDeg ?? Number.POSITIVE_INFINITY;
     this.permittedRomMinDeg = config.permittedRomMinDeg ?? null;
     this.permittedRomMaxDeg = config.permittedRomMaxDeg ?? null;
     this.targetReps =
@@ -210,7 +212,7 @@ export class WristFlexExtTracker {
       return {
         priority: "calibration_setup",
         severity: "warning",
-        title: "Calibration rejected — steadier neutral hold needed",
+        title: "Calibration needs attention",
         detail: this.statusMessage,
       };
     }
@@ -306,6 +308,21 @@ export class WristFlexExtTracker {
   private finalizeCalibration(lastFrame: SideOnFrameResult): void {
     const { meanDeg, stdDeg, spanDeg } = circularMeanAndSpreadDeg(this.calibrationBuffer);
     this.calibrationStdDeg = Number(stdDeg.toFixed(2));
+
+    if (Math.abs(meanDeg) > this.maxNeutralOffsetDeg) {
+      this.state = "calibration_rejected";
+      this.statusMessage =
+        "Calibration rejected: wrist is not aligned with the forearm. Keep the hand straight in a side-on view, then select Recalibrate Neutral. Do not bend farther to satisfy the tracker.";
+      this.lastSnapshot = this.buildSnapshot(
+        lastFrame.rawAngleDeg,
+        meanDeg,
+        null,
+        lastFrame.poseVisibility,
+        lastFrame.trackingQualityScore,
+        lastFrame.qualityIssue,
+      );
+      return;
+    }
 
     if (stdDeg > this.maxCalibrationStdDeg || spanDeg > this.maxCalibrationSpanDeg) {
       this.state = "calibration_rejected";

@@ -557,3 +557,32 @@ describe("Side-on Wrist Flexion/Extension Geometry & Tracker", () => {
     expect(flexTracker.getSnapshot().outOfRangeRepCount).toBe(1);
   });
 });
+
+it("rejects a stable bent neutral and counts five small deliberate full cycles without crediting tremor", () => {
+  const tracker = new WristFlexExtTracker({
+    calibrationFramesNeeded: 20,
+    maxNeutralOffsetDeg: 20,
+    defaultExcursionThresholdDeg: 6,
+    permittedRomMinDeg: -40,
+    permittedRomMaxDeg: 40,
+    targetReps: 5,
+  });
+  let t = 0;
+  const step = (angle: number) => {
+    t += 33.33;
+    return tracker.step(evalSyntheticAngle(angle), t);
+  };
+  tracker.startCalibration();
+  for (let i = 0; i < 20; i++) step(50);
+  expect(tracker.getSnapshot().state).toBe("calibration_rejected");
+  expect(tracker.getSnapshot().neutralBaselineDeg).toBeNull();
+  tracker.startCalibration();
+  for (let i = 0; i < 20; i++) step(0);
+  for (let i = 0; i < 90; i++) step(2 * Math.sin(i));
+  expect(tracker.getSnapshot().repCount).toBe(0);
+  for (let i = 0; i < 300; i++) step(8 * Math.sin((2 * Math.PI * i) / 60));
+  for (let i = 0; i < 15; i++) step(0);
+  expect(tracker.getSnapshot().compliantRepCount).toBe(5);
+  expect(tracker.getSnapshot().outOfRangeRepCount).toBe(0);
+  expect(tracker.getSnapshot().instruction.priority).toBe("completion");
+});

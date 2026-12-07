@@ -257,7 +257,7 @@ export function DashboardPage() {
                       <p className="font-medium text-slate-500">Prescription Source</p>
                       <p className="mt-1 font-medium text-slate-900">
                         {primaryTodayEntry?.prescription
-                          ? `${primaryTodayEntry.prescription.prescribing_professional ?? "Doctor"} (${primaryTodayEntry.prescription.source_verification_status === "synthetic_demo" ? "Synthetic demo" : "Patient-reported"})`
+                          ? `${primaryTodayEntry.prescription.prescribing_professional ?? "Doctor"} (${primaryTodayEntry.prescription.source_verification_status === "synthetic_demo" ? "demo" : "Patient-reported"})`
                           : primaryTodayEntry?.plan?.plan_source === "clinician_approved"
                             ? `Clinician verified (${primaryTodayEntry.plan.clinician_name ?? "Clinician"})`
                             : "No prescription instructions recorded yet"}

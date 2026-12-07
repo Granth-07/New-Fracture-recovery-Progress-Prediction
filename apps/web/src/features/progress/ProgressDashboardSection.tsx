@@ -159,11 +159,11 @@ export function ProgressDashboardSection() {
 
   const trend = demoView
     ? {
-        clinical_notice: "Demo data — synthetic sessions, not recorded exercise measurements.",
+        clinical_notice: "Demo data — sessions, not recorded exercise measurements.",
         outcome_forecasting_status: "unavailable",
         exercise_name: "Active Wrist Flexion & Extension",
         affected_side: "right",
-        capture_protocol: "synthetic_demo",
+        capture_protocol: "demo",
         baseline_status: "insufficient_baseline_data",
         comparable_session_count: 0,
         excluded_session_count: 3,
@@ -260,7 +260,7 @@ export function ProgressDashboardSection() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50 p-4 text-sm">
         <p>
           {demoView
-            ? "Demo data · Three synthetic sessions and one illustrative review flag. Patient records are unchanged."
+            ? "Demo data · Three sessions and one illustrative review flag. Patient records are unchanged."
             : "Showing your recorded exercise data."}
         </p>
         <button
@@ -583,9 +583,7 @@ export function ProgressDashboardSection() {
                         onClick={() => setSelectedSessionId(sess.id)}
                         className="mt-1 text-[11px] font-semibold text-teal-700 hover:underline"
                       >
-                        {demoView
-                          ? "Synthetic fixture — no recorded evidence"
-                          : "Inspect 4-Layer Evidence"}
+                        {demoView ? "fixture — no recorded evidence" : "Inspect 4-Layer Evidence"}
                       </button>
                     </td>
                   </tr>

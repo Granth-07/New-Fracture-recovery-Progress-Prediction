@@ -10,7 +10,7 @@ export const demoSessions = [
   started_at: `${value.day}T09:00:00+05:30`,
   exercise_name: "Active Wrist Flexion & Extension",
   affected_side: "right",
-  input_source: "synthetic demo",
+  input_source: "demo",
   plan_version_number: 1,
   completed_reps: value.reps,
   compliant_reps: value.reps,

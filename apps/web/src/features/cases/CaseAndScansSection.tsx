@@ -1,3 +1,4 @@
+import { displayText } from "../../lib/displayText";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
@@ -141,7 +142,7 @@ export function CaseDetailsCard({
         <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
           <dt className="text-xs font-medium text-slate-500">Recorded Restrictions</dt>
           <dd className="mt-1 font-medium text-slate-900">
-            {wristCase.restrictions ?? "See prescription instructions"}
+            {displayText(wristCase.restrictions ?? "See prescription instructions")}
           </dd>
         </div>
       </dl>
@@ -151,7 +152,7 @@ export function CaseDetailsCard({
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Patient-Reported Context
           </p>
-          <p className="mt-1 text-slate-700">{wristCase.patient_reported_context}</p>
+          <p className="mt-1 text-slate-700">{displayText(wristCase.patient_reported_context)}</p>
         </div>
       )}
 
@@ -324,7 +325,7 @@ export function CaseDetailsCard({
                     : plan.plan_source === "recorded_prescription"
                       ? " · Patient-reported prescription"
                       : plan.plan_source === "demo_prescription"
-                        ? " · Synthetic demo"
+                        ? " · demo"
                         : ""}
                 </span>
                 <span className="text-slate-600">
@@ -346,6 +347,7 @@ export function CaseDetailsCard({
 export function CaseAndScansSection() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [selectedCaseId, setSelectedCaseId] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   const casesQuery = useQuery({
@@ -508,13 +510,44 @@ export function CaseAndScansSection() {
         </div>
       )}
 
-      {casesQuery.data?.map((wristCase) => (
-        <CaseDetailsCard
-          key={wristCase.id}
-          wristCase={wristCase}
-          canUpload={user.role === "patient" && wristCase.patient_id === user.id}
-        />
-      ))}
+      {casesQuery.data && casesQuery.data.length > 1 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <label htmlFor="records-case" className="text-sm font-medium">
+            Wrist case
+          </label>
+          <select
+            id="records-case"
+            value={
+              casesQuery.data.some((c) => c.id === selectedCaseId)
+                ? selectedCaseId
+                : casesQuery.data[0].id
+            }
+            onChange={(e) => setSelectedCaseId(e.target.value)}
+            className="mt-2 block w-full rounded border border-slate-300 p-2"
+          >
+            {casesQuery.data.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title} — {c.affected_side} wrist · {c.id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {casesQuery.data
+        ?.filter(
+          (c) =>
+            c.id ===
+            (casesQuery.data.some((item) => item.id === selectedCaseId)
+              ? selectedCaseId
+              : casesQuery.data[0]?.id),
+        )
+        .map((wristCase) => (
+          <CaseDetailsCard
+            key={wristCase.id}
+            wristCase={wristCase}
+            canUpload={user.role === "patient" && wristCase.patient_id === user.id}
+          />
+        ))}
     </div>
   );
 }

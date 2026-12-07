@@ -1,0 +1,1247 @@
+{
+  "source": "https://github.com/djoshi712/Wrist-Fracture-Images",
+  "commit": "92c24f66b21b6fee746e17a9e5191e1af1abf972",
+  "archive_sha256": "7859ad3478b5e845db50d00397e3c94857f296183dcee2e466192f0e95ed9c7e",
+  "generated_at_utc": "2026-12-07T16:11:33.495023+00:00",
+  "splits": {
+    "train": {
+      "images": 63,
+      "jpeg_files_on_disk": 90,
+      "unlisted_jpegs": [
+        "0_png.rf.891bfae6037368208e64492fee2ce6e0.jpg",
+        "10_png.rf.99d151831fcbef1b4bab91633d2bc2f3.jpg",
+        "110_png.rf.6d78277535b815cc666e515775db8d9b.jpg",
+        "112_png.rf.faf309d558e23d2f2105d4833ee3380a.jpg",
+        "117_wrist_png.rf.a27a72d8f47a59864bcd2e78d3b4ff3f.jpg",
+        "119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+        "125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+        "127_png.rf.da6c2f3a99ce62eb03e3209512112804.jpg",
+        "131_wrist_png.rf.c8a1e719eb127ca5d5c76f28369ddbff.jpg",
+        "13_png.rf.de756041b2dad49b660afa33a09da16c.jpg",
+        "140_wrist_png.rf.930ec885d640a02c08710ae19ca70975.jpg",
+        "143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+        "20_png.rf.b9176a5e31c1ff5b158e762a8f3551e6.jpg",
+        "2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+        "34_png.rf.66a3f9a02dbe46d2c1481efbeda764cc.jpg",
+        "43_png.rf.0adc16c93761c2eee6bd934ff8a5731a.jpg",
+        "4_png.rf.aee703809f57174f1df8033fb4f9f74b.jpg",
+        "56_1_png.rf.5939ea2492bb5a697066aa371ccf8f0b.jpg",
+        "58_png.rf.1058b3e180189bb0d922b8adc36d9438.jpg",
+        "62_png.rf.620f9316682592ad3afacacbe6cf02ae.jpg",
+        "7_png.rf.f67f844e3e56331e2b5246591b0d3f56.jpg",
+        "88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+        "92_wrist_png.rf.3fbd4df813aa69f9a21772b452515ef7.jpg",
+        "93_wrist_png.rf.7e021e60eccb22588e0630daae6e600e.jpg",
+        "97_wrist_png.rf.e63c4c4b110028cf6abe027324b69c3a.jpg",
+        "98_wrist_png.rf.81f4759ad5143d22f586ec03a1298554.jpg",
+        "9_2_png.rf.690fd0fff9f91b3d1da834be9dbffae7.jpg"
+      ],
+      "annotations": 71,
+      "categories": {
+        "0": "xrayconverttojson_coco",
+        "1": "Radius",
+        "2": "Scaphoid",
+        "3": "Ulna"
+      },
+      "class_counts": {
+        "Radius": 49,
+        "Ulna": 20,
+        "Scaphoid": 2
+      },
+      "images_without_boxes": 31,
+      "nonempty_segmentations": 0,
+      "image_sizes": {
+        "(416, 416)": 63
+      },
+      "licenses": [
+        {
+          "id": 1,
+          "url": "",
+          "name": "Unknown"
+        }
+      ],
+      "info": {
+        "year": "2021",
+        "version": "1",
+        "description": "Exported from roboflow.ai",
+        "contributor": "",
+        "url": "https://app.roboflow.ai/datasets/x_ray_convert_tojson_coco/1",
+        "date_created": "2021-03-16T02:12:57+00:00"
+      }
+    },
+    "valid": {
+      "images": 18,
+      "jpeg_files_on_disk": 18,
+      "unlisted_jpegs": [],
+      "annotations": 15,
+      "categories": {
+        "0": "xrayconverttojson_coco",
+        "1": "Radius",
+        "2": "Scaphoid",
+        "3": "Ulna"
+      },
+      "class_counts": {
+        "Radius": 11,
+        "Scaphoid": 1,
+        "Ulna": 3
+      },
+      "images_without_boxes": 9,
+      "nonempty_segmentations": 0,
+      "image_sizes": {
+        "(416, 416)": 18
+      },
+      "licenses": [
+        {
+          "id": 1,
+          "url": "",
+          "name": "Unknown"
+        }
+      ],
+      "info": {
+        "year": "2021",
+        "version": "1",
+        "description": "Exported from roboflow.ai",
+        "contributor": "",
+        "url": "https://app.roboflow.ai/datasets/x_ray_convert_tojson_coco/1",
+        "date_created": "2021-03-16T02:12:57+00:00"
+      }
+    },
+    "test": {
+      "images": 9,
+      "jpeg_files_on_disk": 9,
+      "unlisted_jpegs": [],
+      "annotations": 7,
+      "categories": {
+        "0": "xrayconverttojson_coco",
+        "1": "Radius",
+        "2": "Scaphoid",
+        "3": "Ulna"
+      },
+      "class_counts": {
+        "Radius": 6,
+        "Ulna": 1
+      },
+      "images_without_boxes": 5,
+      "nonempty_segmentations": 0,
+      "image_sizes": {
+        "(416, 416)": 9
+      },
+      "licenses": [
+        {
+          "id": 1,
+          "url": "",
+          "name": "Unknown"
+        }
+      ],
+      "info": {
+        "year": "2021",
+        "version": "1",
+        "description": "Exported from roboflow.ai",
+        "contributor": "",
+        "url": "https://app.roboflow.ai/datasets/x_ray_convert_tojson_coco/1",
+        "date_created": "2021-03-16T02:12:57+00:00"
+      }
+    }
+  },
+  "issues": [],
+  "cross_split_duplicates": [
+    {
+      "a": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "b": "valid/92_wrist_png.rf.3fbd4df813aa69f9a21772b452515ef7.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "b": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "b": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/134_wrist_png.rf.24778792f1a9101ae81f635f14ac91fb.jpg",
+      "b": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/103_wrist_png.rf.439340417fbf2acd7c10c36cddc9d6c7.jpg",
+      "b": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "b": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "b": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "b": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "b": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/86_wrist_png.rf.89ae982e6379b55934e892bc14fd39d8.jpg",
+      "b": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/135_wrist_png.rf.92983f873b49590fb0d9b4e5bae96b01.jpg",
+      "b": "valid/13_png.rf.de756041b2dad49b660afa33a09da16c.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/138_wrist_png.rf.6345f5e06e1c3dd87acc30e37210e21c.jpg",
+      "b": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "b": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4,
+      "same_export_stem": false
+    },
+    {
+      "a": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "b": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2,
+      "same_export_stem": false
+    },
+    {
+      "a": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "b": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1,
+      "same_export_stem": false
+    }
+  ],
+  "orthofrac_overlap": [
+    {
+      "wrist_file": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_137.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_137.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_137.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/103_wrist_png.rf.439340417fbf2acd7c10c36cddc9d6c7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_142.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_142.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_142.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_150.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_150.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/108_wrist_png.rf.bfe10d369914ecb845c2941076079b00.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_154.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_177.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_177.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_177.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_178.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_178.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/92_wrist_png.rf.3fbd4df813aa69f9a21772b452515ef7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_178.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_178.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_178.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/108_wrist_png.rf.bfe10d369914ecb845c2941076079b00.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_203.jpeg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/13_png.rf.de756041b2dad49b660afa33a09da16c.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_203.jpeg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/13_png.rf.de756041b2dad49b660afa33a09da16c.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_207.jpeg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_208.jpeg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_208.jpeg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_208.jpeg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_217.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_217.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_217.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_226.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_226.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_226.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/49_2_png.rf.d7d5a4d197109028d00cf4285153273a.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_229.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/117_wrist_png.rf.a27a72d8f47a59864bcd2e78d3b4ff3f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_229.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/108_wrist_png.rf.bfe10d369914ecb845c2941076079b00.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_230.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/13_png.rf.de756041b2dad49b660afa33a09da16c.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_230.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/134_wrist_png.rf.24778792f1a9101ae81f635f14ac91fb.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_232.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_232.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_232.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/86_wrist_png.rf.89ae982e6379b55934e892bc14fd39d8.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_232.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_232.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_232.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/92_wrist_png.rf.3fbd4df813aa69f9a21772b452515ef7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_244.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_244.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/121_wrist_png.rf.e1f0dff57e0006897fed84f4ea1d6371.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_248.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "test/98_wrist_png.rf.81f4759ad5143d22f586ec03a1298554.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_257.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/127_wrist_png.rf.c4e20d08aa2d359176347879d4619b0d.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_311.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_32.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/103_wrist_png.rf.439340417fbf2acd7c10c36cddc9d6c7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_32.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_32.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_32.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_80.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "test/98_wrist_png.rf.81f4759ad5143d22f586ec03a1298554.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\distal_fracture\\distal_80.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_186.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_186.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_186.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_198.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_198.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/128_wrist_png.rf.569103527e3b3bbc2d202d4355cc05b4.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_199.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_2.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/86_wrist_png.rf.89ae982e6379b55934e892bc14fd39d8.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_224.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_224.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/127_wrist_png.rf.c4e20d08aa2d359176347879d4619b0d.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_243.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/116_wrist_png.rf.00a66ff480353e7fa77d162f4dc23522.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_253.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/140_wrist_png.rf.930ec885d640a02c08710ae19ca70975.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_253.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_29.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_29.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_29.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_3.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/121_wrist_png.rf.e1f0dff57e0006897fed84f4ea1d6371.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_308.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/116_wrist_png.rf.00a66ff480353e7fa77d162f4dc23522.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_37.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_391.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_391.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_399.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "test/98_wrist_png.rf.81f4759ad5143d22f586ec03a1298554.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_399.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/116_wrist_png.rf.00a66ff480353e7fa77d162f4dc23522.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_41.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/13_png.rf.de756041b2dad49b660afa33a09da16c.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_41.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "valid/140_wrist_png.rf.930ec885d640a02c08710ae19ca70975.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_41.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/117_wrist_png.rf.a27a72d8f47a59864bcd2e78d3b4ff3f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_431.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_46.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/103_wrist_png.rf.439340417fbf2acd7c10c36cddc9d6c7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_46.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_46.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_46.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_516.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_568.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_568.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/107_wrist_png.rf.d1fec87f69ac6475c44f9a1f66cfb351.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_568.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/127_wrist_png.rf.c4e20d08aa2d359176347879d4619b0d.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_568.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_568.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/105_wrist_png.rf.e390a303702f7bf724ec7ebd16a5adcd.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_568.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/121_wrist_png.rf.e1f0dff57e0006897fed84f4ea1d6371.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_7.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/103_wrist_png.rf.439340417fbf2acd7c10c36cddc9d6c7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_9.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_9.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_9.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_91.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\non_fracture\\non_fracture_91.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/93_wrist_png.rf.7e021e60eccb22588e0630daae6e600e.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_106.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/117_wrist_png.rf.a27a72d8f47a59864bcd2e78d3b4ff3f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_106.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/121_wrist_png.rf.e1f0dff57e0006897fed84f4ea1d6371.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_108.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_118.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/134_wrist_png.rf.24778792f1a9101ae81f635f14ac91fb.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 0
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 0
+    },
+    {
+      "wrist_file": "train/107_wrist_png.rf.d1fec87f69ac6475c44f9a1f66cfb351.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/127_wrist_png.rf.c4e20d08aa2d359176347879d4619b0d.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "train/105_wrist_png.rf.e390a303702f7bf724ec7ebd16a5adcd.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "test/143_wrist_png.rf.8dce0d3d34c0e3498d198382c09ead49.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_146.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_17.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_17.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_184.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_205.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/133_wrist_png.rf.4d063fa4aa9117c3aef406ef257a8324.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_211.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/144_wrist_png.rf.3e969fad98fa8468d1a2cf5f4a765a73.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_211.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/124_wrist_png.rf.1f0c2806652fcc2395a31d91ce301bbd.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_211.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/127_wrist_png.rf.c4e20d08aa2d359176347879d4619b0d.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_211.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 0
+    },
+    {
+      "wrist_file": "train/11_png.rf.2d7db23c9a20ee4f254eef2c7e875714.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_23.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/102_png.rf.31f0edfc715c4c35be74e54907a84e7b.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_261.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_261.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/106_wrist_png.rf.f19c38d2400c06455af938ec7da12c51.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_29.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/119_png.rf.72225116a814dc54bfc13dd9fdecd94f.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_305.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "test/2_png.rf.ab5c70c1cda294bfe0a3f273cfe9e293.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_305.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_336.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/121_wrist_png.rf.e1f0dff57e0006897fed84f4ea1d6371.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_337.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 0
+    },
+    {
+      "wrist_file": "train/121_wrist_png.rf.e1f0dff57e0006897fed84f4ea1d6371.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_345.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/97_wrist_png.rf.e63c4c4b110028cf6abe027324b69c3a.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_52.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_78.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/103_wrist_png.rf.439340417fbf2acd7c10c36cddc9d6c7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_78.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 2
+    },
+    {
+      "wrist_file": "train/104_wrist_png.rf.9526c53aadc448949eb65fbbf0152e20.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_78.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_78.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 1
+    },
+    {
+      "wrist_file": "train/128_wrist_png.rf.569103527e3b3bbc2d202d4355cc05b4.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_80.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/128_wrist_png.rf.569103527e3b3bbc2d202d4355cc05b4.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\post_fracture\\post_fracture_96.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/128_wrist_png.rf.569103527e3b3bbc2d202d4355cc05b4.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_148.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 3
+    },
+    {
+      "wrist_file": "train/26_png.rf.06c80d1f5f31eca32d46bdf416838815.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_198.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/92_wrist_png.rf.3fbd4df813aa69f9a21772b452515ef7.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_198.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/125_wrist_png.rf.1f5e49e9847e5cbba500ac08e8fd1715.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_198.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "valid/88_wrist_png.rf.4f075c9903977da6b8e09efad0114b52.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_198.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/116_wrist_png.rf.00a66ff480353e7fa77d162f4dc23522.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_202.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    },
+    {
+      "wrist_file": "train/128_wrist_png.rf.569103527e3b3bbc2d202d4355cc05b4.jpg",
+      "orthofrac_file": "OrthoFrac-XR\\proximal_fracture\\proximal_52.jpg",
+      "byte_equal": false,
+      "pixel_equal": false,
+      "dhash_distance": 4
+    }
+  ],
+  "patient_independence": "unverified; no explicit patient IDs audited",
+  "orthofrac_images_compared": 1493,
+  "duplicate_method_limit": "Exact bytes/pixels plus dHash distance <=4 and export stems; candidates require review. No matches does not prove independent subjects or absence of crops/rotations."
+}

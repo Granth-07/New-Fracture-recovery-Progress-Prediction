@@ -608,6 +608,9 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
 
     expect(await screen.findByText("Paused Wrist Case")).toBeInTheDocument();
     expect(await screen.findByText("Paused")).toBeInTheDocument();
+    expect(screen.queryByText(/Stop if numbness occurs\./)).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Wrist case"), "case-active");
+    expect(screen.queryByText("Paused")).not.toBeInTheDocument();
     expect(await screen.findByText(/Stop if numbness occurs\./)).toBeInTheDocument();
     expect(await screen.findByText(/3 set\(s\) × 10 reps/)).toBeInTheDocument();
     expect(screen.getByText(/Wrist Exercise Catalog/)).toBeInTheDocument();

@@ -399,6 +399,7 @@ export function WristTrackerPanel({
   const [painScore, setPainScore] = useState(0);
   const [painNotes, setPainNotes] = useState("");
   const [stoppedEarly, setStoppedEarly] = useState(false);
+  const [targetReached, setTargetReached] = useState(false);
   const [savedSession, setSavedSession] = useState<ExerciseSessionRecord | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -408,6 +409,8 @@ export function WristTrackerPanel({
       permittedRomMaxDeg,
       cycleMode,
       targetReps: targetTotalReps,
+      maxNeutralOffsetDeg: 20,
+      defaultExcursionThresholdDeg: 6,
     }),
   );
   const [snapshot, setSnapshot] = useState<TrackerSnapshot>(() => trackerRef.current.getSnapshot());
@@ -478,6 +481,7 @@ export function WristTrackerPanel({
   );
 
   const resetRecordedBuffers = useCallback(() => {
+    setTargetReached(false);
     recordedSequenceRef.current = {
       frameWidthPx: 640,
       frameHeightPx: 480,
@@ -512,6 +516,8 @@ export function WristTrackerPanel({
       permittedRomMaxDeg,
       cycleMode,
       targetReps: targetTotalReps,
+      maxNeutralOffsetDeg: 20,
+      defaultExcursionThresholdDeg: 6,
     });
     trackerRef.current = next;
     setSnapshot(next.getSnapshot());
@@ -872,6 +878,21 @@ export function WristTrackerPanel({
             renderMs,
           };
 
+          if (
+            nextSnap.instruction.priority === "completion" &&
+            permittedRomMinDeg !== null &&
+            permittedRomMaxDeg !== null
+          ) {
+            recordingStatusRef.current = "paused_manual";
+            setRecordingStatus("paused_manual");
+            setTargetReached(true);
+            setSnapshot(nextSnap);
+            setJointStatus(frameEval.jointStatus ?? null);
+            setCapturedFrameCount(seq.timestampsMs.length);
+            releaseMediaAndLoop();
+            return;
+          }
+
           if (limitReached) {
             recordingStatusRef.current = "paused_limit_reached";
             setRecordingStatus("paused_limit_reached");
@@ -1166,6 +1187,15 @@ export function WristTrackerPanel({
   };
 
   const prioritizedInstruction: PrioritizedInstruction = (() => {
+    if (targetReached) {
+      return {
+        priority: "completion",
+        severity: "success",
+        title: "Exercise target complete",
+        detail:
+          "Tracking paused at your repetition target. Review symptoms and save the session below.",
+      };
+    }
     if (recordingStatus === "paused_limit_reached") {
       return {
         priority: "stop_pause_rom",
@@ -1218,6 +1248,21 @@ export function WristTrackerPanel({
       aria-label="Wrist Flexion and Extension Tracking Workspace"
       className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
     >
+      {targetReached && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border-2 border-teal-600 bg-teal-50 p-5 text-teal-950"
+        >
+          <h3 className="text-xl font-semibold">
+            Exercise target complete: {snapshot.compliantRepCount}/{targetTotalReps}
+          </h3>
+          <p className="mt-2">
+            Tracking paused. Review your pain score and select Complete &amp; Save Session below.
+            Your session has not been saved yet.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">

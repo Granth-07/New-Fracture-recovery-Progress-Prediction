@@ -140,7 +140,7 @@ function toReviewFormState(
 function verificationBadgeLabel(rx: PrescriptionResponse): { text: string; tone: string } {
   if (rx.source_verification_status === "synthetic_demo") {
     return {
-      text: "Synthetic Demo Sample",
+      text: "Demo Sample",
       tone: "border-amber-300 bg-amber-50 text-amber-900",
     };
   }

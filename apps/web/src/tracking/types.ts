@@ -81,6 +81,7 @@ export interface TrackerInstruction {
 }
 
 export interface TrackerConfig {
+  maxNeutralOffsetDeg?: number;
   cycleMode?: CycleMode;
   targetReps?: number | null;
   calibrationFramesNeeded?: number;

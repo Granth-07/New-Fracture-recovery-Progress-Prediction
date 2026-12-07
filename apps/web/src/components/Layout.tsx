@@ -1,3 +1,4 @@
+import { displayText } from "../lib/displayText";
 import { useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
@@ -173,8 +174,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         {user ? (
           <div className="space-y-2.5">
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-slate-900" title={user.full_name}>
-                {user.full_name}
+              <p
+                className="truncate text-xs font-semibold text-slate-900"
+                title={displayText(user.full_name)}
+              >
+                {displayText(user.full_name)}
               </p>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <StatusPill
@@ -295,8 +299,8 @@ export function Layout({ children }: { children?: ReactNode }) {
               className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
             >
               <strong className="font-semibold">Temporary Isolated Demo Workspace Active:</strong>{" "}
-              This visitor session uses a separate synthetic sample workspace that expires
-              automatically and is never shared with other visitors or real patient cases.{" "}
+              This visitor session uses a separate sample workspace that expires automatically and
+              is never shared with other visitors or real patient cases.{" "}
               <strong className="font-semibold">
                 Do not upload personal X-rays or private medical documents in demo mode.
               </strong>
