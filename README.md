@@ -159,3 +159,11 @@ Or run per-component checks directly:
   Pop-Location
   ```
 - **ML report figures/tables generation**: `.\scripts\report-tables.ps1` (if added to your workflow) or run `.\.venv\Scripts\python.exe -m ml.src.audit_xray` / `.\.venv\Scripts\python.exe -m ml.src.train`.
+
+## Visible local server terminals (2026-12-07)
+
+From the project root, open two PowerShell terminals. Run `./scripts/start-backend.ps1` in the first and `./scripts/start-frontend.ps1` in the second. Keep both terminals open: API and Vite logs remain visible; Ctrl+C stops the server in that terminal. Backend: http://127.0.0.1:8000; frontend: http://127.0.0.1:5173. Run `./scripts/server-status.ps1` in another terminal to see listening addresses, ports, process IDs and executables. Existing port listeners are reported, never killed automatically. Do not run these alongside `dev.ps1` on the same ports.
+
+Local backend uses `apps/api/fracture_rehab.db` (SQLite), with migrations applied before startup. No separate database server or Docker is required for this mode.
+
+Progress now has a Show presentation demo toggle that fills the existing ROM/Pain chart, recorded-session table and review-flags section with three explicitly synthetic sessions and one illustrative flag. Demo accounts open in this view. Show my recorded data restores actual API records. Fixtures are never persisted, used for patient baselines, submitted for inference, or represented as clinician-reviewed. The separate Example ROM graph was removed.

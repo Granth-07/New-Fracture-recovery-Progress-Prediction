@@ -960,6 +960,19 @@ describe("Wrist Fracture Rehabilitation App (Phase 1 & 2)", () => {
     expect(screen.getByText("1 unverified")).toBeInTheDocument();
     expect(screen.getByTestId("progress-trend-chart")).toBeInTheDocument();
     expect(screen.getByTestId("four-layer-session-evidence")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show presentation demo" }));
+    expect(screen.getByText("Completed & Recorded Sessions (3) · Demo data")).toBeInTheDocument();
+    expect(screen.getByText("Demo: repetition target not completed")).toBeInTheDocument();
+    expect(screen.queryByTestId("four-layer-session-evidence")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Run ONNX Model Inference" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Data Table" }));
+    expect(screen.getByText("34°")).toBeInTheDocument();
+    expect(screen.getByText("48°")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show my recorded data" }));
+    expect(screen.getByText("Patient reported pain 7/10")).toBeInTheDocument();
+    expect(screen.queryByText("Demo: repetition target not completed")).not.toBeInTheDocument();
   });
 
   it("renders /models comparison metrics accurately and displays unavailable instead of 0 for missing metrics", async () => {

@@ -21,9 +21,9 @@ import {
   reviewClinicianFlag,
   triggerSessionInference,
   type ClinicianFlag,
-  type ExerciseSessionRecord,
 } from "../../lib/api";
 import { useAuth } from "../auth/AuthContext";
+import { demoSessions, demoFlags } from "./demoProgress";
 
 function flagBadgeStyle(severity: ClinicianFlag["severity"]): string {
   switch (severity) {
@@ -46,6 +46,7 @@ function formatAdherence(ratio: number | null): string {
 export function ProgressDashboardSection() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [demoView, setDemoView] = useState(Boolean(user?.is_demo_account));
   const [selectedCaseId, setSelectedCaseId] = useState<string>("");
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>("");
   const [selectedSide, setSelectedSide] = useState<string>("");
@@ -156,15 +157,33 @@ export function ProgressDashboardSection() {
     );
   }
 
-  const trend = trendQuery.data;
-  const chartData = (trend?.comparable_sessions ?? []).map((sess: ExerciseSessionRecord, idx) => ({
-    label: `#${idx + 1} (${new Date(sess.started_at).toLocaleDateString()})`,
-    romSpanDeg: sess.measured_rom_span_deg,
-    romMaxDeg: sess.measured_rom_max_deg,
-    romMinDeg: sess.measured_rom_min_deg,
-    painScore: sess.patient_pain_score,
-    adherencePct: sess.adherence_ratio !== null ? Math.round(sess.adherence_ratio * 100) : null,
-  }));
+  const trend = demoView
+    ? {
+        clinical_notice: "Demo data — synthetic sessions, not recorded exercise measurements.",
+        outcome_forecasting_status: "unavailable",
+        exercise_name: "Active Wrist Flexion & Extension",
+        affected_side: "right",
+        capture_protocol: "synthetic_demo",
+        baseline_status: "insufficient_baseline_data",
+        comparable_session_count: 0,
+        excluded_session_count: 3,
+        baseline_required_sessions: 3,
+        baseline: null,
+        latest_change: null,
+      }
+    : trendQuery.data;
+  const displayedSessions = demoView ? demoSessions : sessionsQuery.data;
+  const displayedFlags = demoView ? demoFlags : flagsQuery.data;
+  const chartData = (demoView ? demoSessions : (trendQuery.data?.comparable_sessions ?? [])).map(
+    (sess, idx) => ({
+      label: `#${idx + 1} (${new Date(sess.started_at).toLocaleDateString()})`,
+      romSpanDeg: sess.measured_rom_span_deg,
+      romMaxDeg: sess.measured_rom_max_deg,
+      romMinDeg: sess.measured_rom_min_deg,
+      painScore: sess.patient_pain_score,
+      adherencePct: sess.adherence_ratio !== null ? Math.round(sess.adherence_ratio * 100) : null,
+    }),
+  );
 
   return (
     <div className="space-y-6">
@@ -180,6 +199,7 @@ export function ProgressDashboardSection() {
             </label>
             <select
               id="progress-case-select"
+              disabled={demoView}
               value={effectiveCaseId}
               onChange={(e) => setSelectedCaseId(e.target.value)}
               className="mt-1 h-9 w-full truncate rounded-md border border-slate-300 bg-white px-2.5 text-sm"
@@ -201,6 +221,7 @@ export function ProgressDashboardSection() {
             </label>
             <select
               id="progress-ex-select"
+              disabled={demoView}
               value={selectedExerciseId}
               onChange={(e) => setSelectedExerciseId(e.target.value)}
               className="mt-1 h-9 w-full truncate rounded-md border border-slate-300 bg-white px-2.5 text-sm"
@@ -223,6 +244,7 @@ export function ProgressDashboardSection() {
             </label>
             <select
               id="progress-side-select"
+              disabled={demoView}
               value={selectedSide}
               onChange={(e) => setSelectedSide(e.target.value)}
               className="mt-1 h-9 w-full truncate rounded-md border border-slate-300 bg-white px-2.5 text-sm"
@@ -234,6 +256,25 @@ export function ProgressDashboardSection() {
           </div>
         </div>
       </section>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50 p-4 text-sm">
+        <p>
+          {demoView
+            ? "Demo data · Three synthetic sessions and one illustrative review flag. Patient records are unchanged."
+            : "Showing your recorded exercise data."}
+        </p>
+        <button
+          type="button"
+          aria-pressed={demoView}
+          className="rounded border border-teal-700 bg-white px-3 py-2 text-teal-900"
+          onClick={() => {
+            setDemoView(!demoView);
+            setSelectedSessionId("");
+          }}
+        >
+          {demoView ? "Show my recorded data" : "Show presentation demo"}
+        </button>
+      </div>
 
       {trendQuery.isLoading && (
         <p className="text-sm text-slate-600">Loading comparable functional progress...</p>
@@ -263,71 +304,77 @@ export function ProgressDashboardSection() {
           </div>
 
           {/* 3-Session Baseline & Measured Change Summary */}
-          <section className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-medium text-slate-500">Baseline Status (First 3 Valid)</p>
-              <p className="mt-1 font-mono text-sm font-semibold text-slate-900">
-                {trend.baseline_status}
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                Valid comparable sessions: {trend.comparable_session_count} /{" "}
-                {trend.baseline_required_sessions} required
-                {trend.excluded_session_count > 0 && ` (${trend.excluded_session_count} excluded)`}
-              </p>
-            </div>
-
-            {trend.baseline_status === "insufficient_baseline_data" || !trend.baseline ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-xs text-amber-950 shadow-sm md:col-span-2">
-                <p className="text-sm font-semibold">Insufficient Baseline Data</p>
-                <p className="mt-1">
-                  At least {trend.baseline_required_sessions} valid comparable live-webcam sessions
-                  (same exercise, side, and side-on protocol with sufficient tracking completeness)
-                  are required before computing functional baseline change. Recorded so far:{" "}
-                  <strong>{trend.comparable_session_count}</strong>.
+          {!demoView && (
+            <section className="grid gap-4 md:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-medium text-slate-500">
+                  Baseline Status (First 3 Valid)
+                </p>
+                <p className="mt-1 font-mono text-sm font-semibold text-slate-900">
+                  {trend.baseline_status}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Valid comparable sessions: {trend.comparable_session_count} /{" "}
+                  {trend.baseline_required_sessions} required
+                  {trend.excluded_session_count > 0 &&
+                    ` (${trend.excluded_session_count} excluded)`}
                 </p>
               </div>
-            ) : (
-              <>
-                <div className="rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-sm">
-                  <p className="font-medium text-slate-500">Baseline Mean (First 3 Sessions)</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-900">
-                    {trend.baseline.mean_rom_span_deg}° ROM span
-                  </p>
-                  <p className="mt-1 text-slate-600">
-                    Mean Pain: {trend.baseline.mean_pain_score}/10 · Mean Adherence:{" "}
-                    {formatAdherence(trend.baseline.mean_adherence_ratio)}
+
+              {trend.baseline_status === "insufficient_baseline_data" || !trend.baseline ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-xs text-amber-950 shadow-sm md:col-span-2">
+                  <p className="text-sm font-semibold">Insufficient Baseline Data</p>
+                  <p className="mt-1">
+                    At least {trend.baseline_required_sessions} valid comparable live-webcam
+                    sessions (same exercise, side, and side-on protocol with sufficient tracking
+                    completeness) are required before computing functional baseline change. Recorded
+                    so far: <strong>{trend.comparable_session_count}</strong>.
                   </p>
                 </div>
-
-                {trend.latest_change && (
+              ) : (
+                <>
                   <div className="rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-sm">
-                    <p className="font-medium text-slate-500">
-                      Measured Functional Change vs Baseline
-                    </p>
+                    <p className="font-medium text-slate-500">Baseline Mean (First 3 Sessions)</p>
                     <p className="mt-1 text-lg font-semibold text-slate-900">
-                      {trend.latest_change.rom_span_change_deg >= 0 ? "+" : ""}
-                      {trend.latest_change.rom_span_change_deg}° ROM (±
-                      {trend.latest_change.rom_uncertainty_deg}° uncertainty)
+                      {trend.baseline.mean_rom_span_deg}° ROM span
                     </p>
-                    <p className="mt-1 font-mono text-slate-700">
-                      {trend.latest_change.descriptive_rom_change} · Pain delta:{" "}
-                      {trend.latest_change.pain_score_change >= 0 ? "+" : ""}
-                      {trend.latest_change.pain_score_change}
-                    </p>
-                    <p className="mt-1 text-slate-500">
-                      {trend.latest_change.change_rule_explanation}
+                    <p className="mt-1 text-slate-600">
+                      Mean Pain: {trend.baseline.mean_pain_score}/10 · Mean Adherence:{" "}
+                      {formatAdherence(trend.baseline.mean_adherence_ratio)}
                     </p>
                   </div>
-                )}
-              </>
-            )}
-          </section>
+
+                  {trend.latest_change && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-sm">
+                      <p className="font-medium text-slate-500">
+                        Measured Functional Change vs Baseline
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-slate-900">
+                        {trend.latest_change.rom_span_change_deg >= 0 ? "+" : ""}
+                        {trend.latest_change.rom_span_change_deg}° ROM (±
+                        {trend.latest_change.rom_uncertainty_deg}° uncertainty)
+                      </p>
+                      <p className="mt-1 font-mono text-slate-700">
+                        {trend.latest_change.descriptive_rom_change} · Pain delta:{" "}
+                        {trend.latest_change.pain_score_change >= 0 ? "+" : ""}
+                        {trend.latest_change.pain_score_change}
+                      </p>
+                      <p className="mt-1 text-slate-500">
+                        {trend.latest_change.change_rule_explanation}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
 
           {/* Comparable Session Chart & Accessible Table */}
           <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-semibold text-slate-900">
                 ROM Excursion &amp; Pain Trend Across Comparable Sessions
+                {demoView && " · Demo data"}
               </h3>
               {chartData.length > 0 && (
                 <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
@@ -439,9 +486,10 @@ export function ProgressDashboardSection() {
       {/* Recorded Sessions Table (Comparable & Non-Comparable Shown Clearly) */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="text-base font-semibold text-slate-900">
-          Completed &amp; Recorded Sessions ({sessionsQuery.data?.length ?? 0})
+          Completed &amp; Recorded Sessions ({displayedSessions?.length ?? 0})
+          {demoView && " · Demo data"}
         </h3>
-        {sessionsQuery.data && sessionsQuery.data.length === 0 ? (
+        {displayedSessions && displayedSessions.length === 0 ? (
           <p className="mt-2 text-xs text-slate-600">No exercise sessions recorded yet.</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -458,7 +506,7 @@ export function ProgressDashboardSection() {
                 </tr>
               </thead>
               <tbody>
-                {sessionsQuery.data?.map((sess) => (
+                {displayedSessions?.map((sess) => (
                   <tr key={sess.id} className="border-b border-slate-100 align-top">
                     <td className="py-2 pr-3 text-slate-700">
                       {new Date(sess.started_at).toLocaleString()}
@@ -531,10 +579,13 @@ export function ProgressDashboardSection() {
                       )}
                       <button
                         type="button"
+                        disabled={demoView}
                         onClick={() => setSelectedSessionId(sess.id)}
                         className="mt-1 text-[11px] font-semibold text-teal-700 hover:underline"
                       >
-                        Inspect 4-Layer Evidence
+                        {demoView
+                          ? "Synthetic fixture — no recorded evidence"
+                          : "Inspect 4-Layer Evidence"}
                       </button>
                     </td>
                   </tr>
@@ -547,6 +598,7 @@ export function ProgressDashboardSection() {
 
       {/* 4-Layer Session Evidence Breakdown */}
       {(() => {
+        if (demoView) return null;
         const activeSession =
           sessionsQuery.data?.find((s) => s.id === selectedSessionId) ??
           sessionsQuery.data?.[0] ??
@@ -682,7 +734,7 @@ export function ProgressDashboardSection() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-slate-900">
-              Clinician Review Flags ({flagsQuery.data?.length ?? 0})
+              Clinician Review Flags ({displayedFlags?.length ?? 0})
             </h3>
             <p className="text-xs text-slate-500">
               Flags summarize quantitative session evidence against clinician-approved plan
@@ -700,11 +752,11 @@ export function ProgressDashboardSection() {
           </p>
         )}
 
-        {flagsQuery.data && flagsQuery.data.length === 0 ? (
+        {displayedFlags && displayedFlags.length === 0 ? (
           <p className="mt-3 text-xs text-slate-600">No clinician review flags raised.</p>
         ) : (
           <div className="mt-3 space-y-3">
-            {flagsQuery.data?.map((flag) => (
+            {displayedFlags?.map((flag) => (
               <div
                 key={flag.id}
                 className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
@@ -725,7 +777,7 @@ export function ProgressDashboardSection() {
                 <p className="text-slate-700">{flag.evidence_summary}</p>
                 <p className="font-mono text-[11px] text-slate-500">Policy: {flag.policy_rule}</p>
 
-                {user.role === "clinician" && flag.status === "open" && (
+                {!demoView && user.role === "clinician" && flag.status === "open" && (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <input
                       type="text"
